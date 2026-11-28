@@ -29,7 +29,7 @@ export function HomePage() {
   const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [stats, setStats] = useState<Stats | null>(null);
-  const [lang, setLang] = useState<'ALL' | 'MALAYALAM' | 'ENGLISH' | 'MANGLISH'>('ALL');
+  const [lang, setLang] = useState<'ALL' | 'MALAYALAM' | 'ENGLISH' | 'MANGLISH' | 'MIXED'>('ALL');
 
   const TABS: { id: Tab; label: string; path: string }[] = [
     ...(session ? [{ id: 'foryou' as Tab, label: '✨ For You', path: '/api/v1/feed/for-you?limit=20' }] : []),
@@ -132,7 +132,7 @@ export function HomePage() {
                 <h2 className="text-lg font-semibold text-[var(--text)]">All Questions</h2>
               {tab === 'latest' && (
                 <div className="mb-3 flex flex-wrap gap-1 text-xs">
-                  {([['ALL', 'All'], ['MALAYALAM', 'മലയാളം'], ['ENGLISH', 'English'], ['MANGLISH', 'Manglish']] as const).map(([v, label]) => (
+                  {([['ALL', 'All'], ['MALAYALAM', 'മലയാളം'], ['ENGLISH', 'English'], ['MANGLISH', 'Manglish'], ['MIXED', 'Mixed']] as const).map(([v, label]) => (
                     <button
                       key={v}
                       onClick={() => setLang(v)}
