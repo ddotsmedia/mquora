@@ -99,13 +99,21 @@ export class PostsService {
   async findFeed(cursor?: string, communityId?: string, limit = 20, language?: string, viewerId?: string) {
     const hidden = await this.hiddenAuthorIds(viewerId);
     const langs = ['MALAYALAM', 'ENGLISH', 'MANGLISH', 'MIXED'];
+    // Cursor is "<createdAt ISO>|<post id>". Posts created in the same millisecond
+    // would otherwise be skipped or repeated at a page boundary, so the id breaks ties.
+    // A bare ISO date (older clients) is still accepted.
+    const parsed = this.parseFeedCursor(cursor);
     const whereClause = {
       status: 'PUBLISHED' as const,
       deletedAt: null,
       ...(communityId && { communityId }),
       ...(language && langs.includes(language) && { language: language as 'MALAYALAM' | 'ENGLISH' | 'MANGLISH' | 'MIXED' }),
       ...(hidden.length && { authorId: { notIn: hidden } }),
-      ...(cursor && { createdAt: { lt: new Date(cursor) } }),
+      ...(parsed && {
+        OR: parsed.id
+          ? [{ createdAt: { lt: parsed.createdAt } }, { createdAt: parsed.createdAt, id: { lt: parsed.id } }]
+          : [{ createdAt: { lt: parsed.createdAt } }],
+      }),
     };
 
     const posts = await this.prisma.post.findMany({
@@ -124,15 +132,24 @@ export class PostsService {
         author: { select: { id: true, username: true, displayName: true } },
         community: { select: { id: true, slug: true, name: true } },
       },
-      orderBy: { createdAt: 'desc' },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       take: limit + 1,
     });
 
     const hasMore = posts.length > limit;
     const data = posts.slice(0, limit);
-    const nextCursor = hasMore && data.length > 0 ? data[data.length - 1].createdAt.toISOString() : null;
+    const last = data[data.length - 1];
+    const nextCursor = hasMore && last ? `${last.createdAt.toISOString()}|${last.id}` : null;
 
     return { data, nextCursor };
+  }
+
+  private parseFeedCursor(cursor?: string): { createdAt: Date; id?: string } | null {
+    if (!cursor) return null;
+    const [datePart, idPart] = cursor.split('|');
+    const createdAt = new Date(datePart);
+    if (Number.isNaN(createdAt.getTime())) return null;
+    return { createdAt, id: idPart || undefined };
   }
 
   /** Locks or unlocks a question so no new answers can be added. Allowed for the asker, a community moderator or creator, and admins. */
