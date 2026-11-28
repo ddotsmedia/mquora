@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useEffect, useState } from 'react';
-import { apiFetch } from '@/lib/api';
+import { ApiError, apiFetch } from '@/lib/api';
 import { useSession } from 'next-auth/react';
 import {
   BarChart3,
@@ -76,16 +76,24 @@ export default function AdminNav() {
   useEffect(() => {
     const token = session?.user?.accessToken;
     if (!token) return;
+    let interval: ReturnType<typeof setInterval> | undefined;
+    const stop = () => {
+      if (interval) clearInterval(interval);
+      interval = undefined;
+    };
     const load = () => {
       apiFetch<{ unreadCount: number }>('/api/v1/admin/notifications?unreadOnly=true', {
         headers: { Authorization: `Bearer ${token}` },
       })
         .then((r) => setUnreadCount(r.unreadCount ?? 0))
-        .catch(() => undefined);
+        .catch((e) => {
+          // An expired token would otherwise fail every 30 s and flood the console. Stop until the admin signs in again.
+          if (e instanceof ApiError && e.status === 401) stop();
+        });
     };
     load();
-    const interval = setInterval(load, 30_000);
-    return () => clearInterval(interval);
+    interval = setInterval(load, 30_000);
+    return stop;
   }, [session?.user?.accessToken]);
 
   return (
