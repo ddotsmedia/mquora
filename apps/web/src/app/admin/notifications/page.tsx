@@ -41,6 +41,7 @@ export default function AdminNotificationsPage() {
   const [unreadCount, setUnreadCount] = useState(0);
   const [loading, setLoading] = useState(true);
   const [actioning, setActioning] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
 
   const token = session?.user?.accessToken;
 
@@ -52,8 +53,9 @@ export default function AdminNotificationsPage() {
       });
       setNotifs(res.items);
       setUnreadCount(res.unreadCount);
-    } catch {
-      // silent
+      setError(null);
+    } catch (e) {
+      setError(`Could not load notifications: ${e instanceof Error ? e.message : 'unknown error'}`);
     } finally {
       setLoading(false);
     }
@@ -90,8 +92,8 @@ export default function AdminNotificationsPage() {
         headers: { Authorization: `Bearer ${token}` },
       });
       await load();
-    } catch {
-      // silent
+    } catch (e) {
+      setError(`Could not approve user: ${e instanceof Error ? e.message : 'unknown error'}`);
     } finally {
       setActioning(null);
     }
@@ -107,8 +109,8 @@ export default function AdminNotificationsPage() {
         headers: { Authorization: `Bearer ${token}` },
       });
       await load();
-    } catch {
-      // silent
+    } catch (e) {
+      setError(`Could not reject user: ${e instanceof Error ? e.message : 'unknown error'}`);
     } finally {
       setActioning(null);
     }
@@ -123,8 +125,8 @@ export default function AdminNotificationsPage() {
         headers: { Authorization: `Bearer ${token}` },
       });
       await load();
-    } catch {
-      // silent
+    } catch (e) {
+      setError(`Could not approve post: ${e instanceof Error ? e.message : 'unknown error'}`);
     } finally {
       setActioning(null);
     }
@@ -139,8 +141,8 @@ export default function AdminNotificationsPage() {
         headers: { Authorization: `Bearer ${token}` },
       });
       await load();
-    } catch {
-      // silent
+    } catch (e) {
+      setError(`Could not remove post: ${e instanceof Error ? e.message : 'unknown error'}`);
     } finally {
       setActioning(null);
     }
@@ -174,6 +176,11 @@ export default function AdminNotificationsPage() {
           <p className="mt-1 text-sm text-[var(--text-muted)]">
             {unreadCount > 0 ? `${unreadCount} pending action${unreadCount !== 1 ? 's' : ''}` : 'All caught up'}
           </p>
+          {error && (
+            <p role="alert" className="mt-2 rounded-lg border border-red-300 bg-red-50 px-3 py-2 text-sm text-red-700 dark:border-red-800 dark:bg-red-900/20 dark:text-red-300">
+              {error}
+            </p>
+          )}
         </div>
         {unreadCount > 0 && (
           <button

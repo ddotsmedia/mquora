@@ -11,7 +11,7 @@ async function getProfile(username: string) {
     process.env.NEXT_PUBLIC_API_URL ||
     'http://localhost:3100';
   try {
-    const res = await fetch(`${apiBase}/api/v1/users/profile/${username}`, {
+    const res = await fetch(`${apiBase}/api/v1/users/${username}`, {
       next: { revalidate: 3600 },
     });
     if (!res.ok) return null;
@@ -24,7 +24,7 @@ async function getProfile(username: string) {
 export default async function Image({ params }: { params: Promise<{ username: string }> }) {
   const { username } = await params;
   const profile = await getProfile(username);
-  const name = profile?.name || `@${username}`;
+  const name = profile?.displayName || `@${username}`;
   const credential = profile?.credential || '';
   const answerCount: number = profile?.stats?.answers ?? 0;
 
