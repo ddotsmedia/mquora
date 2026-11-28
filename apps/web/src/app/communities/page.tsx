@@ -12,13 +12,20 @@ export default function CommunitiesPage() {
   const [communities, setCommunities] = useState<Community[]>([]);
   const [query, setQuery] = useState('');
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
+  const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
+    setLoading(true);
+    setLoadError(false);
     apiFetch<{ data: Community[] }>('/api/v1/trending/communities?limit=100')
       .then((r) => setCommunities(r.data ?? []))
-      .catch(() => setCommunities([]))
+      .catch(() => {
+        setCommunities([]);
+        setLoadError(true);
+      })
       .finally(() => setLoading(false));
-  }, []);
+  }, [reloadKey]);
 
   const filtered = query.trim()
     ? communities.filter(
@@ -54,6 +61,17 @@ export default function CommunitiesPage() {
             <li key={i} className="h-36 animate-pulse rounded-xl border border-[var(--border)] bg-[var(--surface)]" />
           ))}
         </ul>
+      ) : loadError ? (
+        <div role="alert" className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-10 text-center">
+          <p className="mb-4 text-[var(--text-secondary)]">Couldn&apos;t load communities. Check your connection and try again.</p>
+          <button
+            type="button"
+            onClick={() => setReloadKey((k) => k + 1)}
+            className="rounded-full bg-[var(--primary)] px-6 py-3 font-semibold text-white transition hover:bg-[var(--primary-light)]"
+          >
+            Try again
+          </button>
+        </div>
       ) : filtered.length === 0 ? (
         <div className="rounded-xl border border-dashed border-[var(--border)] p-10 text-center text-[var(--text-muted)]">
           {query ? `No communities matching "${query}"` : 'No communities yet.'}

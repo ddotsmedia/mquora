@@ -28,6 +28,8 @@ export function HomePage() {
   const [posts, setPosts] = useState<Post[]>([]);
   const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
+  const [reloadKey, setReloadKey] = useState(0);
   const [stats, setStats] = useState<Stats | null>(null);
   const [lang, setLang] = useState<'ALL' | 'MALAYALAM' | 'ENGLISH' | 'MANGLISH'>('ALL');
 
@@ -57,10 +59,14 @@ export function HomePage() {
 
   useEffect(() => {
     setLoading(true);
+    setLoadError(false);
     load(tab)
-      .catch(() => setPosts([]))
+      .catch(() => {
+        setPosts([]);
+        setLoadError(true);
+      })
       .finally(() => setLoading(false));
-  }, [tab, load]);
+  }, [tab, load, reloadKey]);
 
   const statItems = stats
     ? [
@@ -163,6 +169,17 @@ export function HomePage() {
                   {[0, 1, 2].map((i) => (
                     <div key={i} className="h-28 animate-pulse rounded-xl border border-[var(--border)] bg-[var(--surface-2)]" />
                   ))}
+                </div>
+              ) : loadError ? (
+                <div role="alert" className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-12 text-center">
+                  <p className="mb-4 text-[var(--text-secondary)]">Couldn&apos;t load questions. Check your connection and try again.</p>
+                  <button
+                    type="button"
+                    onClick={() => setReloadKey((k) => k + 1)}
+                    className="rounded-full bg-[var(--primary)] px-6 py-3 font-semibold text-white transition hover:bg-[var(--primary-light)]"
+                  >
+                    Try again
+                  </button>
                 </div>
               ) : posts.length > 0 ? (
                 <div className="space-y-4">
