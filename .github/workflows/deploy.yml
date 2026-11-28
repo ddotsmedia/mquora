@@ -168,13 +168,13 @@ jobs:
           VPS_PORT: ${{ secrets.VPS_PORT || 22 }}
           VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
         run: |
-          set -euxo pipefail
+          set -euo pipefail
           mkdir -p ~/.ssh
           printf '%s\n' "$VPS_SSH_KEY" > ~/.ssh/deploy_key && chmod 600 ~/.ssh/deploy_key
           ssh -i ~/.ssh/deploy_key -p "$VPS_PORT" \
             -o StrictHostKeyChecking=accept-new \
             -o ConnectTimeout=20 -o ServerAliveInterval=30 \
-            "$VPS_USER@$VPS_HOST" bash -x /opt/askvyo/scripts/deploy.sh 2>&1
+            "$VPS_USER@$VPS_HOST" bash /opt/askvyo/scripts/deploy.sh 2>&1
 
       - name: Smoke test (API and web)
         env:
