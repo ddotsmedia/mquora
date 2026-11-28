@@ -2,10 +2,10 @@
 
 ## Stack
 
-- **Frontend**: Next.js 15, React 19, TypeScript, Tailwind CSS 4, shadcn/ui
-- **Backend API**: NestJS 11, TypeScript, PostgreSQL 16, Prisma 6
-- **Background Jobs**: NestJS 11 Worker, Bull queues, Redis 7
-- **Database**: PostgreSQL 16 with Prisma 6 ORM
+- **Frontend**: Next.js 16, React 19, TypeScript, Tailwind CSS 4, shadcn/ui
+- **Backend API**: NestJS 12, TypeScript, PostgreSQL 16, Prisma 5
+- **Background Jobs**: NestJS 12 Worker, Bull queues, Redis 7
+- **Database**: PostgreSQL 16 with Prisma 5 ORM
 - **Caching/Queues**: Redis 7
 - **Package Manager**: pnpm (workspace)
 - **Runtime**: Node.js 22 (node:22-alpine)
@@ -32,7 +32,7 @@
 
 ```
 apps/
-  web/          Next.js 15 frontend
+  web/          Next.js 16 frontend
   api/          NestJS API server
   worker/       NestJS background jobs
 
@@ -65,7 +65,7 @@ packages/
 
 ## Database
 
-Prisma 6 client-only setup:
+Prisma 5 client-only setup:
 - Schema at `packages/db/prisma/schema.prisma`
 - Environment: `DATABASE_URL=postgresql://...`
 - Migrations stored in `packages/db/prisma/migrations/`
