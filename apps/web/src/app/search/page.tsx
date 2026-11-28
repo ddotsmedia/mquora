@@ -1,7 +1,7 @@
 'use client';
 
 import { Suspense, useState, useEffect } from 'react';
-import { useSearchParams } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { apiFetch } from '@/lib/api';
 import { VoiceInput } from '@/components/VoiceInput';
@@ -29,6 +29,7 @@ function buildSearchQuery(input: string): string {
 }
 
 function SearchPageContent() {
+  const router = useRouter();
   const searchParams = useSearchParams();
   const query = searchParams.get('q') || '';
   
@@ -64,17 +65,16 @@ function SearchPageContent() {
     }
   };
 
+  // The URL `q` is the single source of truth: submitting navigates, and results and pagination read it.
   useEffect(() => {
-    if (query) {
-      handleSearch(query, 0);
-    }
+    handleSearch(query, 0);
   }, [query]);
 
   return (
     <div className="mx-auto max-w-4xl space-y-6 px-4 py-8">
       <div>
         <h1 className="font-malayalam mb-4 text-3xl font-bold text-[var(--text)]">തിരയുക</h1>
-        <form onSubmit={(e) => { e.preventDefault(); handleSearch(searchInput, 0); }} className="space-y-3">
+        <form onSubmit={(e) => { e.preventDefault(); const q = searchInput.trim(); router.replace(q ? `/search?q=${encodeURIComponent(q)}` : '/search'); }} className="space-y-3">
           <div className="flex gap-2">
             <input
               type="text"
