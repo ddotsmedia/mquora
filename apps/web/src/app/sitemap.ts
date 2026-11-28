@@ -26,6 +26,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   try {
     // Paginate all published posts. Sitemap protocol allows 50,000 URLs per file.
     let cursor: string | undefined;
+    let complete = false;
     for (let i = 0; i < 50; i++) {
       const url = `/api/v1/posts?limit=100${cursor ? `&cursor=${cursor}` : ''}`;
       const res = await serverApiFetch<{ data: Post[]; nextCursor: string | null }>(url);
@@ -37,10 +38,16 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
           priority: 0.9,
         }),
       );
-      if (!res.nextCursor) break;
+      if (!res.nextCursor) {
+        complete = true;
+        break;
+      }
       cursor = res.nextCursor;
     }
-  } catch {}
+    if (!complete) console.warn('[sitemap] post list truncated at 5000 URLs');
+  } catch (error) {
+    console.error('[sitemap] posts failed; sitemap is partial', error);
+  }
 
   try {
     const res = await serverApiFetch<{ data: Community[] }>('/api/v1/communities?limit=200');
@@ -52,7 +59,9 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
         priority: 0.7,
       }),
     );
-  } catch {}
+  } catch (error) {
+    console.error('[sitemap] communities failed; sitemap is partial', error);
+  }
 
   try {
     const res = await serverApiFetch<{ data: Tag[] }>('/api/v1/tags?limit=200');
@@ -64,7 +73,9 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
         priority: 0.6,
       }),
     );
-  } catch {}
+  } catch (error) {
+    console.error('[sitemap] tags failed; sitemap is partial', error);
+  }
 
   return [...staticPages, ...postEntries, ...communityEntries, ...tagEntries];
 }
