@@ -2,7 +2,7 @@ export const revalidate = 60;
 
 import { Metadata } from 'next';
 import { notFound } from 'next/navigation';
-import { serverApiFetch } from '@/lib/api';
+import { ApiError, serverApiFetch } from '@/lib/api';
 import { LanguageBadge } from '@/components/language-badge';
 import { DocumentLanguage } from '@/components/document-language';
 import { VoteButtons } from '@/components/vote-buttons';
@@ -151,8 +151,10 @@ export default async function PostPage({ params, searchParams }: { params: Promi
     answers = response.data;
     related = await serverApiFetch<typeof related>(`/api/v1/posts/${post.id}/related?limit=5`).catch(() => []);
   } catch (error) {
+    // Only a genuinely missing or deleted question is a 404; temporary API failures surface as a retryable error.
+    if (error instanceof ApiError && (error.status === 404 || error.status === 410)) notFound();
     console.error('Failed to fetch post:', error);
-    notFound();
+    throw error;
   }
 
   if (!post || post.deletedAt) notFound();
