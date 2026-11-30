@@ -1,8 +1,27 @@
 import { siteOrigin } from '@/lib/site';
+import { serverApiFetch } from '@/lib/api';
 
 // llms.txt: a short plain-language map of the site for AI assistants and answer engines.
-export function GET() {
+export const revalidate = 3600;
+
+type RecentPost = { title: string; seoSlug: string; community?: { name: string } | null };
+
+// Titles are shown as link text, so strip Markdown link characters.
+const clean = (t: string) => t.replace(/[\[\]\n]/g, ' ').trim();
+
+export async function GET() {
   const base = siteOrigin();
+  let recent: RecentPost[] = [];
+  try {
+    const res = await serverApiFetch<{ data: RecentPost[] }>('/api/v1/posts?limit=50');
+    recent = res.data ?? [];
+  } catch {
+    recent = []; // the static map below still works if the API is down
+  }
+  const questions = recent
+    .filter((p) => p.seoSlug && p.title)
+    .map((p) => `- [${clean(p.title)}](${base}/q/${p.seoSlug})${p.community ? `: ${clean(p.community.name)}` : ''}`)
+    .join('\n');
   const body = `# askvyo
 
 > askvyo is a Malayalam-first question and answer community for Kerala and Gulf Malayalis. Members ask questions, share knowledge and learn in Malayalam, English or Manglish.
@@ -18,6 +37,9 @@ export function GET() {
 - [Community guidelines](${base}/guidelines)
 - [Terms of use](${base}/terms)
 - [Privacy policy](${base}/privacy)
+
+## Recent questions
+${questions || '- Browse all questions at ' + base + '/discover'}
 
 ## Sitemap
 - [Sitemap](${base}/sitemap.xml)

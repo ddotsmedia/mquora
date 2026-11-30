@@ -65,15 +65,29 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
           dangerouslySetInnerHTML={{
             __html: JSON.stringify({
               "@context": "https://schema.org",
-              "@type": "WebSite",
-              name: "askvyo",
-              url: siteOrigin(),
-              inLanguage: ["ml", "en"],
-              potentialAction: {
-                "@type": "SearchAction",
-                target: `${siteOrigin()}/search?q={search_term_string}`,
-                "query-input": "required name=search_term_string",
-              },
+              "@graph": [
+                {
+                  "@type": "WebSite",
+                  "@id": `${siteOrigin()}/#website`,
+                  name: "askvyo",
+                  url: siteOrigin(),
+                  inLanguage: ["ml", "en"],
+                  publisher: { "@id": `${siteOrigin()}/#organization` },
+                  potentialAction: {
+                    "@type": "SearchAction",
+                    target: `${siteOrigin()}/search?q={search_term_string}`,
+                    "query-input": "required name=search_term_string",
+                  },
+                },
+                {
+                  "@type": "Organization",
+                  "@id": `${siteOrigin()}/#organization`,
+                  name: "askvyo",
+                  url: siteOrigin(),
+                  logo: `${siteOrigin()}/icon.svg`,
+                  description: "Malayalam-first question and answer community for Kerala and Gulf Malayalis.",
+                },
+              ],
             }),
           }}
         />
