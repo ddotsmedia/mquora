@@ -49,6 +49,7 @@ interface Post {
   viewCount: number;
   followerCount?: number;
   createdAt: string;
+  updatedAt?: string;
   deletedAt?: string | null;
   author: {
     id: string;
@@ -180,6 +181,7 @@ export default async function PostPage({ params, searchParams }: { params: Promi
       answerCount: answers.length,
       upvoteCount: post.voteScore,
       dateCreated: post.createdAt,
+      ...(post.updatedAt ? { dateModified: post.updatedAt } : {}),
       author: { '@type': 'Person', name: post.author.displayName },
       ...(accepted ? { acceptedAnswer: toAnswer(accepted) } : {}),
       suggestedAnswer: answers.filter((a) => !a.isAccepted).slice(0, 10).map(toAnswer),
