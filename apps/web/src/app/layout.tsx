@@ -23,6 +23,14 @@ export const metadata: Metadata = {
     'askvyo', 'Kerala knowledge community', 'ചോദ്യങ്ങൾ', 'ചോദ്യോത്തരം', 'Malayalam answers', 'Kerala community',
     'ask questions in Malayalam', 'Manglish questions and answers', 'Malayalam knowledge sharing community',
     'Malayalam Q&A for NRIs', 'Kerala community questions', 'Malayalam questions online',
+    // Enquiry-style phrases people type when they need an answer
+    'how to ask a question in Malayalam', 'ask a question online Malayalam', 'Malayalam forum', 'Kerala forum',
+    'Gulf Malayali forum', 'Malayalam doubts answered', 'Kerala doubts', 'Malayalam FAQ', 'Malayalam knowledge base',
+    'Malayalam question answer website', 'ചോദ്യം ചോദിക്കുക', 'മലയാളം ചോദ്യോത്തരം', 'ചോദ്യോത്തരങ്ങൾ', 'സംശയങ്ങൾ',
+    'Kerala job questions', 'UAE job questions Malayalam', 'Gulf job questions Malayalam', 'UAE visa questions Malayalam',
+    'Kerala health questions', 'Ayurveda questions Malayalam', 'Malayalam recipe questions', 'Kerala travel questions',
+    'Kerala education questions', 'Malayalam language questions', 'Manglish question', 'Manglish answers',
+    'Kerala money and business questions', 'UAE Malayalam community questions',
   ],
   openGraph: {
     title: "askvyo",
