@@ -6,6 +6,7 @@ import { PostCard } from '@/components/post-card';
 import { FollowTopicButton } from '@/components/follow-topic-button';
 import { DocumentLanguage } from '@/components/document-language';
 import { pageLang } from '@/lib/lang';
+import { siteOrigin } from '@/lib/site';
 
 export const dynamic = 'force-dynamic';
 
@@ -25,10 +26,13 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
   const { slug } = await params;
   const tag = await load(slug).catch(() => null);
   if (!tag) return { title: 'Topic not found' };
+  const description = `${tag.postCount} Malayalam questions about ${tag.name}, answered by Kerala and Gulf Malayalis on askvyo.`;
   return {
     title: `#${tag.name} questions — askvyo`,
-    description: `${tag.postCount} Malayalam questions about ${tag.name}, answered by Kerala and Gulf Malayalis on askvyo.`,
+    description,
     alternates: { canonical: `/t/${tag.slug}` },
+    openGraph: { title: `#${tag.name} questions — askvyo`, description, type: 'website', url: `/t/${tag.slug}`, siteName: 'askvyo' },
+    twitter: { card: 'summary', title: `#${tag.name} questions on askvyo`, description },
   };
 }
 
@@ -40,6 +44,43 @@ export default async function TagDetailPage({ params }: { params: Promise<{ slug
   return (
     <div className="mx-auto max-w-3xl px-4 py-8">
       <DocumentLanguage lang={pageLang(tag.name)} />
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{
+          __html: JSON.stringify({
+            '@context': 'https://schema.org',
+            '@graph': [
+              {
+                '@type': 'CollectionPage',
+                '@id': `${siteOrigin()}/t/${tag.slug}#page`,
+                url: `${siteOrigin()}/t/${tag.slug}`,
+                name: `#${tag.name} questions`,
+                description: `${tag.postCount} questions about ${tag.name} on askvyo`,
+                isPartOf: { '@id': `${siteOrigin()}/#website` },
+                about: { '@type': 'Thing', name: tag.name },
+                mainEntity: {
+                  '@type': 'ItemList',
+                  numberOfItems: tag.posts.length,
+                  itemListElement: tag.posts.slice(0, 20).map((p, i) => ({
+                    '@type': 'ListItem',
+                    position: i + 1,
+                    url: `${siteOrigin()}/q/${p.seoSlug}`,
+                    name: p.title,
+                  })),
+                },
+              },
+              {
+                '@type': 'BreadcrumbList',
+                itemListElement: [
+                  { '@type': 'ListItem', position: 1, name: 'Home', item: siteOrigin() },
+                  { '@type': 'ListItem', position: 2, name: 'Topics', item: `${siteOrigin()}/tags` },
+                  { '@type': 'ListItem', position: 3, name: tag.name, item: `${siteOrigin()}/t/${tag.slug}` },
+                ],
+              },
+            ],
+          }).replace(/</g, '\\u003c'),
+        }}
+      />
       <Link href="/tags" className="text-sm text-[var(--primary)] hover:underline">← All topics</Link>
       <header className="mb-6 mt-2 flex items-end justify-between gap-3">
         <div>

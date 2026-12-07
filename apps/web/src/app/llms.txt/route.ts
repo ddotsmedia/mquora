@@ -1,25 +1,15 @@
 import { siteOrigin } from '@/lib/site';
-import { serverApiFetch } from '@/lib/api';
+import { fetchRecentQuestions } from '@/lib/recent-questions';
 
 // llms.txt: a short plain-language map of the site for AI assistants and answer engines.
 export const revalidate = 3600;
-
-type RecentPost = { title: string; seoSlug: string; community?: { name: string } | null };
 
 // Titles are shown as link text, so strip Markdown link characters.
 const clean = (t: string) => t.replace(/[\[\]\n]/g, ' ').trim();
 
 export async function GET() {
   const base = siteOrigin();
-  let recent: RecentPost[] = [];
-  try {
-    const res = await serverApiFetch<{ data: RecentPost[] }>('/api/v1/posts?limit=50');
-    recent = res.data ?? [];
-  } catch {
-    recent = []; // the static map below still works if the API is down
-  }
-  const questions = recent
-    .filter((p) => p.seoSlug && p.title)
+  const questions = (await fetchRecentQuestions(50))
     .map((p) => `- [${clean(p.title)}](${base}/q/${p.seoSlug})${p.community ? `: ${clean(p.community.name)}` : ''}`)
     .join('\n');
   const body = `# askvyo
@@ -40,6 +30,10 @@ export async function GET() {
 
 ## Recent questions
 ${questions || '- Browse all questions at ' + base + '/discover'}
+
+## Feeds and full text
+- [Full text with question excerpts](${base}/llms-full.txt)
+- [RSS feed of recent questions](${base}/feed.xml)
 
 ## Sitemap
 - [Sitemap](${base}/sitemap.xml)

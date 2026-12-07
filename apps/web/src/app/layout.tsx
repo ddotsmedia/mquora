@@ -14,6 +14,7 @@ import { siteOrigin } from "@/lib/site";
 
 export const metadata: Metadata = {
   metadataBase: new URL(siteOrigin()),
+  alternates: { types: { "application/rss+xml": "/feed.xml" } },
   title: "askvyo — Malayalam Q&A and Knowledge Community",
   appleWebApp: { capable: true, title: "askvyo", statusBarStyle: "default" },
   description: "Malayalam Q&A for Kerala and Gulf Malayalis. Ask questions, get answers and share knowledge in Malayalam, English or Manglish.",
@@ -31,6 +32,16 @@ export const metadata: Metadata = {
     'Kerala health questions', 'Ayurveda questions Malayalam', 'Malayalam recipe questions', 'Kerala travel questions',
     'Kerala education questions', 'Malayalam language questions', 'Manglish question', 'Manglish answers',
     'Kerala money and business questions', 'UAE Malayalam community questions',
+    // Location and niche enquiry phrases (Gulf countries, Kerala districts, everyday questions)
+    'Malayalam questions Dubai', 'Malayalam questions Abu Dhabi', 'Malayalam questions Sharjah', 'Malayalam questions Qatar',
+    'Malayalam questions Saudi Arabia', 'Malayalam questions Oman', 'Malayalam questions Kuwait', 'Malayalam questions Bahrain',
+    'Malayalam questions Kochi', 'Malayalam questions Thiruvananthapuram', 'Malayalam questions Kozhikode', 'Malayalam questions Thrissur',
+    'Kerala Gulf questions and answers', 'Gulf Malayalee questions and answers', 'Malayalam Q&A for Gulf workers',
+    'best Malayalam Q&A website', 'free Malayalam Q&A platform', 'Malayalam question and answer platform',
+    'Malayalam queries answered online', 'Manglish Q&A community', 'Kerala recipe questions in Malayalam',
+    'Malayalam tech questions', 'Malayalam education questions and answers', 'Malayalam Ayurveda Q&A', 'Malayalam travel questions Kerala',
+    'Kerala business questions Malayalam', 'Malayalam questions for students', 'Malayalam questions for parents',
+    'Malayalam legal questions Kerala', 'Malayalam questions about UAE laws', 'Kerala government schemes questions',
   ],
   openGraph: {
     title: "askvyo",
