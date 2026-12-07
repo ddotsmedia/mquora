@@ -89,11 +89,25 @@ export default async function CommunityPage({ params }: { params: Promise<{ slug
   const origin = siteOrigin();
   const jsonLd = {
     '@context': 'https://schema.org',
-    '@type': 'Organization',
-    name: community.name,
-    url: `${origin}/c/${community.slug}`,
-    description: community.description || `${community.name} community on askvyo`,
-    memberOf: { '@type': 'WebSite', name: 'askvyo', url: origin },
+    '@graph': [
+      {
+        '@type': 'CollectionPage',
+        '@id': `${origin}/c/${community.slug}#page`,
+        url: `${origin}/c/${community.slug}`,
+        name: `${community.name} questions and answers`,
+        description: community.description || `${community.name} questions and answers in Malayalam on askvyo`,
+        isPartOf: { '@id': `${origin}/#website` },
+        about: { '@type': 'Thing', name: community.name },
+      },
+      {
+        '@type': 'BreadcrumbList',
+        itemListElement: [
+          { '@type': 'ListItem', position: 1, name: 'Home', item: origin },
+          { '@type': 'ListItem', position: 2, name: 'Communities', item: `${origin}/communities` },
+          { '@type': 'ListItem', position: 3, name: community.name, item: `${origin}/c/${community.slug}` },
+        ],
+      },
+    ],
   };
 
   return (
