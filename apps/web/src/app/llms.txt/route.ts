@@ -28,6 +28,7 @@ export async function GET() {
 
 ## Main sections
 - [Trending and unanswered questions](${base}/discover): latest Malayalam questions and answers
+- [Malayalam doubt pages](${base}/doubts): ask in Malayalam, Manglish or English about UAE visas, Gulf life, jobs and Ayurveda
 - [Communities](${base}/communities): Kerala, UAE, jobs and careers, health and Ayurveda, money and business, technology, education, food and recipes, travel, Malayalam language
 - [Topics](${base}/tags): every topic people ask about, each with its own page under /t/
 - [Top contributors](${base}/leaderboard): members ranked by helpful answers
