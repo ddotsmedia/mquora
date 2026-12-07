@@ -1,6 +1,7 @@
 import { MetadataRoute } from 'next';
 import { serverApiFetch } from '@/lib/api';
 import { siteOrigin } from '@/lib/site';
+import { DOUBT_PAGES } from '@/lib/doubt-pages';
 
 interface Post { id: string; seoSlug: string; createdAt: string; updatedAt?: string }
 interface Community { id: string; slug: string; createdAt: string; updatedAt?: string }
@@ -13,6 +14,11 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     // No lastModified on static pages: a fresh timestamp on every build tells crawlers nothing.
     { url: base, changeFrequency: 'daily', priority: 1 },
     ...['/communities', '/discover', '/leaderboard', '/tags', '/about', '/guidelines', '/privacy', '/terms'].map((p) => ({
+      url: `${base}${p}`,
+      changeFrequency: 'weekly' as const,
+      priority: 0.8,
+    })),
+    ...['/doubts', ...DOUBT_PAGES.map((p) => `/doubts/${p.slug}`)].map((p) => ({
       url: `${base}${p}`,
       changeFrequency: 'weekly' as const,
       priority: 0.8,
