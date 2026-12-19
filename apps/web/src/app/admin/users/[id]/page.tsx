@@ -6,6 +6,7 @@ import BanControls from '@/components/admin/BanControls';
 import RoleSelect from '@/components/admin/RoleSelect';
 import ActionButton from '@/components/admin/ActionButton';
 import { setVerifiedAction } from '@/app/admin/actions';
+import { isAdminRole, isSuperAdminRole } from '@/lib/roles';
 
 type Detail = {
   id: string;
@@ -25,7 +26,8 @@ type Detail = {
 export default async function UserDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const session = await auth();
-  const viewerIsAdmin = session?.user?.role === 'ADMIN';
+  const viewerIsAdmin = isAdminRole(session?.user?.role);
+  const viewerIsSuperAdmin = isSuperAdminRole(session?.user?.role);
 
   let u: Detail;
   try {
@@ -80,7 +82,7 @@ export default async function UserDetailPage({ params }: { params: Promise<{ id:
               <p className="mb-2 text-sm font-medium">Suspension</p>
               <BanControls userId={u.id} status={u.status} />
             </div>
-            {viewerIsAdmin && (
+            {viewerIsSuperAdmin && (
               <div>
                 <p className="mb-2 text-sm font-medium">Role</p>
                 <RoleSelect userId={u.id} current={u.role} />
@@ -96,7 +98,7 @@ export default async function UserDetailPage({ params }: { params: Promise<{ id:
                 />
               </div>
             )}
-            {!viewerIsAdmin && <p className="text-xs text-[var(--text-muted)]">Only admins can change roles.</p>}
+            {!viewerIsSuperAdmin && <p className="text-xs text-[var(--text-muted)]">Only super admins can change roles.</p>}
           </div>
         </Panel>
       </div>

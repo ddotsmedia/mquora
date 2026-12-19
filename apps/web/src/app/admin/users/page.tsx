@@ -52,6 +52,7 @@ export default async function UsersPage({ searchParams }: { searchParams: Promis
               { value: 'VERIFIED_EXPERT', label: 'Verified expert' },
               { value: 'COMMUNITY_MODERATOR', label: 'Community moderator' },
               { value: 'ADMIN', label: 'Admin' },
+              { value: 'SUPER_ADMIN', label: 'Super admin' },
             ]}
           />
         </div>

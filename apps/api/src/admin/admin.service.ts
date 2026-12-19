@@ -6,7 +6,7 @@ import Redis from 'ioredis';
 import { isBanned } from '../shared/ban';
 import { REFERRAL_CAP, REFERRAL_REPUTATION } from '../shared/referrals';
 import { sharedPrisma } from '../shared/prisma';
-const STAFF_ROLES = ['ADMIN', 'COMMUNITY_MODERATOR'] as const;
+import { isAdminRole, isSuperAdminRole, STAFF_ROLES } from '../shared/roles';
 
 export interface Actor {
   id: string;
@@ -37,7 +37,11 @@ export class AdminService {
   }
 
   private requireAdmin(actor: Actor) {
-    if (actor.role !== 'ADMIN') throw new ForbiddenException('Only admins can do this');
+    if (!isAdminRole(actor.role)) throw new ForbiddenException('Only admins can do this');
+  }
+
+  private requireSuperAdmin(actor: Actor) {
+    if (!isSuperAdminRole(actor.role)) throw new ForbiddenException('Only super admins can change roles');
   }
 
   private async loadUser(id: string) {
@@ -52,7 +56,7 @@ export class AdminService {
   // Moderators may act on regular users only; admins may act on anyone except themselves.
   private assertCanModerate(actor: Actor, target: { id: string; role: UserRole }) {
     if (actor.id === target.id) throw new BadRequestException('You cannot do this to your own account');
-    if (actor.role !== 'ADMIN' && (STAFF_ROLES as readonly string[]).includes(target.role)) {
+    if (!isAdminRole(actor.role) && (STAFF_ROLES as readonly string[]).includes(target.role)) {
       throw new ForbiddenException('Only admins can act on staff accounts');
     }
   }
@@ -219,7 +223,7 @@ export class AdminService {
   }
 
   async changeUserRole(actor: Actor, userId: string, role: UserRole) {
-    this.requireAdmin(actor);
+    this.requireSuperAdmin(actor);
     if (actor.id === userId) throw new BadRequestException('You cannot change your own role');
     const target = await this.loadUser(userId);
     const previous = target.role;

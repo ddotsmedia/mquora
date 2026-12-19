@@ -144,7 +144,7 @@ export class AdminAlertsService implements OnModuleInit, OnModuleDestroy {
     const created = await this.raise('DIGEST', title, body, '/admin/analytics', 20 * HOUR);
     if (!created || !mailConfigured()) return;
 
-    const admins = await this.prisma.user.findMany({ where: { role: 'ADMIN' }, select: { email: true } });
+    const admins = await this.prisma.user.findMany({ where: { role: { in: ['ADMIN', 'SUPER_ADMIN'] } }, select: { email: true } });
     for (const admin of admins) {
       await sendMail(admin.email, title, `${body}\n\nOpen the admin dashboard to review.`).catch((err) =>
         console.error('[admin-alerts] digest email failed', err),

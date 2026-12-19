@@ -2,6 +2,7 @@ import { Injectable, BadRequestException, ForbiddenException, NotFoundException 
 import { randomBytes } from 'crypto';
 import slug from 'slug';
 import { sharedPrisma } from '../shared/prisma';
+import { isAdminRole } from '../shared/roles';
 
 const INVITE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
@@ -336,6 +337,6 @@ export class CommunitiesService {
       where: { id: userId },
       select: { role: true },
     });
-    return user?.role === 'ADMIN';
+    return isAdminRole(user?.role);
   }
 }

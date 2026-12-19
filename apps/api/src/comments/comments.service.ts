@@ -1,5 +1,6 @@
 import { Injectable, BadRequestException, ForbiddenException, NotFoundException } from '@nestjs/common';
 import { sharedPrisma } from '../shared/prisma';
+import { isAdminRole } from '../shared/roles';
 
 const AUTHOR = { select: { id: true, username: true, displayName: true } } as const;
 const LIVE = { status: 'PUBLISHED' as const, deletedAt: null };
@@ -103,7 +104,7 @@ export class CommentsService {
   async softDelete(id: string, userId: string, role?: string) {
     const comment = await this.prisma.comment.findFirst({ where: { id, ...LIVE }, select: { authorId: true, postId: true, answerId: true } });
     if (!comment) throw new NotFoundException('Comment not found');
-    const staff = role === 'ADMIN' || role === 'SUPER_ADMIN' || role === 'COMMUNITY_MODERATOR';
+    const staff = isAdminRole(role) || role === 'COMMUNITY_MODERATOR';
     if (comment.authorId !== userId && !staff) throw new ForbiddenException('Not allowed');
 
     await this.prisma.$transaction(async (tx) => {

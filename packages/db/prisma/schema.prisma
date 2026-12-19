@@ -14,6 +14,7 @@ enum UserRole {
   COMMUNITY_MODERATOR
   VERIFIED_EXPERT
   ADMIN
+  SUPER_ADMIN
 }
 
 enum ContentStatus {
