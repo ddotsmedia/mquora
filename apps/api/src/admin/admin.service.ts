@@ -522,6 +522,98 @@ export class AdminService {
     return { processed: unresolved.length };
   }
 
+  // ---------- badges ----------
+
+  async getBadges(actor: Actor) {
+    this.requireAdmin(actor);
+    const rows = await this.prisma.badge.findMany({
+      select: { id: true, name: true, description: true, type: true, createdAt: true, _count: { select: { users: true } } },
+      orderBy: { createdAt: 'desc' },
+    });
+    return rows.map(({ _count, ...b }) => ({ ...b, holders: _count.users }));
+  }
+
+  async createBadge(actor: Actor, dto: { name: string; description?: string }) {
+    this.requireAdmin(actor);
+    const name = dto.name.trim();
+    if (!name) throw new BadRequestException('Name is required');
+    try {
+      const b = await this.prisma.badge.create({
+        data: { name, description: dto.description?.trim() || null, type: 'MANUAL' },
+        select: { id: true, name: true },
+      });
+      await this.audit(actor.id, 'BADGE_CREATE', 'BADGE', b.id, { name });
+      return b;
+    } catch (e) {
+      this.dupGuard(e, 'badge');
+    }
+  }
+
+  async awardBadge(actor: Actor, badgeId: string, username: string) {
+    this.requireAdmin(actor);
+    const badge = await this.prisma.badge.findUnique({ where: { id: badgeId }, select: { id: true, name: true } });
+    if (!badge) throw new NotFoundException('Badge not found');
+    const user = await this.prisma.user.findFirst({
+      where: { username: { equals: username.trim().replace(/^@/, ''), mode: 'insensitive' }, deletedAt: null },
+      select: { id: true },
+    });
+    if (!user) throw new NotFoundException('No user with that username');
+    try {
+      await this.prisma.userBadge.create({ data: { userId: user.id, badgeId } });
+    } catch (e) {
+      if ((e as { code?: string })?.code === 'P2002') throw new BadRequestException('They already have this badge');
+      throw e;
+    }
+    await this.audit(actor.id, 'BADGE_AWARD', 'USER', user.id, { badge: badge.name });
+    await this.prisma.notification
+      .create({ data: { userId: user.id, type: 'SYSTEM', title: `You earned the “${badge.name}” badge`, body: 'Thanks for helping the community.', link: '/me' } })
+      .catch(() => undefined);
+    return { ok: true };
+  }
+
+  async revokeBadge(actor: Actor, badgeId: string, username: string) {
+    this.requireAdmin(actor);
+    const user = await this.prisma.user.findFirst({
+      where: { username: { equals: username.trim().replace(/^@/, ''), mode: 'insensitive' } },
+      select: { id: true },
+    });
+    if (!user) throw new NotFoundException('No user with that username');
+    const res = await this.prisma.userBadge.deleteMany({ where: { userId: user.id, badgeId } });
+    if (!res.count) throw new BadRequestException('They do not have this badge');
+    await this.audit(actor.id, 'BADGE_REVOKE', 'USER', user.id, { badgeId });
+    return { ok: true };
+  }
+
+  // ---------- SEO ----------
+
+  // Pages worth fixing for search: popular questions with no answer, very short questions, empty communities.
+  async getSeoReport(actor: Actor) {
+    this.requireAdmin(actor);
+    const published: Prisma.PostWhereInput = { deletedAt: null, status: 'PUBLISHED' };
+    const [total, unansweredCount, unanswered, thin, emptyCommunities] = await Promise.all([
+      this.prisma.post.count({ where: published }),
+      this.prisma.post.count({ where: { ...published, answerCount: 0 } }),
+      this.prisma.post.findMany({
+        where: { ...published, answerCount: 0 },
+        select: { id: true, title: true, seoSlug: true, viewCount: true, createdAt: true },
+        orderBy: { viewCount: 'desc' },
+        take: 20,
+      }),
+      // Prisma cannot filter on text length, so this one is raw SQL: published questions under 60 characters of body.
+      this.prisma.$queryRaw<{ id: string; title: string; seoSlug: string; viewCount: number; createdAt: Date }[]>`
+        SELECT "id", "title", "seoSlug", "viewCount", "createdAt" FROM "Post"
+        WHERE "deletedAt" IS NULL AND "status" = 'PUBLISHED' AND length("body") < 60
+        ORDER BY "viewCount" DESC LIMIT 20`,
+      this.prisma.community.findMany({
+        where: { deletedAt: null, isPublic: true, postCount: 0 },
+        select: { id: true, name: true, slug: true, parent: { select: { name: true } } },
+        orderBy: { createdAt: 'desc' },
+        take: 30,
+      }),
+    ]);
+    return { total, sitemapLimit: 5000, unansweredCount, unanswered, thin, emptyCommunities };
+  }
+
   // ---------- site settings ----------
 
   async getSettings(actor: Actor) {
@@ -763,6 +855,7 @@ export class AdminService {
         where,
         select: {
           id: true, name: true, slug: true, description: true, isPublic: true, memberCount: true, postCount: true, createdAt: true,
+          parentId: true, parent: { select: { name: true } },
         },
         orderBy: { memberCount: 'desc' },
         ...this.paging(opts.page, opts.limit),
@@ -887,14 +980,19 @@ export class AdminService {
     throw e;
   }
 
-  async createCommunity(actor: Actor, dto: { name: string; slug: string; description?: string; isPublic?: boolean }) {
+  async createCommunity(actor: Actor, dto: { name: string; slug: string; description?: string; isPublic?: boolean; parentId?: string }) {
     this.requireAdmin(actor);
+    if (dto.parentId) {
+      const parent = await this.prisma.community.findFirst({ where: { id: dto.parentId, deletedAt: null }, select: { parentId: true } });
+      if (!parent) throw new BadRequestException('Parent category not found');
+      if (parent.parentId) throw new BadRequestException('Sub-categories can only go one level deep');
+    }
     try {
       const c = await this.prisma.community.create({
-        data: { name: dto.name.trim(), slug: dto.slug, description: dto.description?.trim() || null, isPublic: dto.isPublic ?? true, createdBy: actor.id },
+        data: { name: dto.name.trim(), slug: dto.slug, description: dto.description?.trim() || null, isPublic: dto.isPublic ?? true, createdBy: actor.id, parentId: dto.parentId || null },
         select: { id: true, slug: true, name: true },
       });
-      await this.audit(actor.id, 'COMMUNITY_CREATE', 'COMMUNITY', c.id, { slug: c.slug });
+      await this.audit(actor.id, 'COMMUNITY_CREATE', 'COMMUNITY', c.id, { slug: c.slug, parentId: dto.parentId ?? null });
       return c;
     } catch (e) {
       this.dupGuard(e, 'community');
@@ -1006,10 +1104,18 @@ export class AdminService {
 
   // ---------- announcements ----------
 
-  async sendAnnouncement(actor: Actor, dto: { title: string; body: string; link?: string; audience: 'ALL' | 'STAFF' }) {
+  async sendAnnouncement(actor: Actor, dto: { title: string; body: string; link?: string; audience: 'ALL' | 'STAFF' | 'COMMUNITY'; communityId?: string }) {
     this.requireAdmin(actor);
     const where: Prisma.UserWhereInput = { deletedAt: null };
+    let communityName: string | null = null;
     if (dto.audience === 'STAFF') where.role = { in: [...STAFF_ROLES] as UserRole[] };
+    if (dto.audience === 'COMMUNITY') {
+      if (!dto.communityId) throw new BadRequestException('Choose a community');
+      const community = await this.prisma.community.findFirst({ where: { id: dto.communityId, deletedAt: null }, select: { name: true } });
+      if (!community) throw new BadRequestException('Community not found');
+      communityName = community.name;
+      where.communityMemberships = { some: { communityId: dto.communityId } };
+    }
     const users = await this.prisma.user.findMany({ where, select: { id: true } });
     const title = dto.title.trim();
     const body = dto.body.trim();
@@ -1019,7 +1125,7 @@ export class AdminService {
       });
     }
     const id = `ann_${Date.now()}`;
-    await this.audit(actor.id, 'ANNOUNCEMENT_SEND', 'ANNOUNCEMENT', id, { title, body, link: dto.link ?? null, audience: dto.audience, recipients: users.length });
+    await this.audit(actor.id, 'ANNOUNCEMENT_SEND', 'ANNOUNCEMENT', id, { title, body, link: dto.link ?? null, audience: dto.audience, communityId: dto.communityId ?? null, community: communityName, recipients: users.length });
     return { id, recipients: users.length };
   }
 

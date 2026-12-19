@@ -56,7 +56,11 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   }
 
   try {
-    const res = await serverApiFetch<{ data: Community[] }>('/api/v1/communities?limit=200');
+    const [top, subs] = await Promise.all([
+      serverApiFetch<{ data: Community[] }>('/api/v1/communities?limit=200'),
+      serverApiFetch<{ data: Community[] }>('/api/v1/communities?parentId=*&limit=200').catch(() => ({ data: [] as Community[] })),
+    ]);
+    const res = { data: [...top.data, ...subs.data] };
     res.data.forEach((c) =>
       communityEntries.push({
         url: `${base}/c/${c.slug}`,

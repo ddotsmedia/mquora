@@ -6,6 +6,8 @@ import { ModeratorGuard } from '../guards/moderator.guard';
 import { AdminService, Actor } from './admin.service';
 import {
   AnnouncementDto,
+  BadgeCreateDto,
+  BadgeUserDto,
   DeleteUserDto,
   SettingDto,
   AssignDto,
@@ -64,6 +66,31 @@ export class AdminController {
       this.admin.getUsers({ pending: true, limit: 20 }),
       this.admin.getContent({ status: 'PENDING_REVIEW' as any, limit: 20 }),
     ]).then(([users, posts]) => ({ users: users.data, userTotal: users.total, posts: posts.data, postTotal: posts.total }));
+  }
+
+  @Get('badges')
+  getBadges(@Req() req: { user: Actor }) {
+    return this.admin.getBadges(this.actor(req));
+  }
+
+  @Post('badges')
+  createBadge(@Req() req: { user: Actor }, @Body() dto: BadgeCreateDto) {
+    return this.admin.createBadge(this.actor(req), dto);
+  }
+
+  @Post('badges/:id/award')
+  awardBadge(@Req() req: { user: Actor }, @Param('id') id: string, @Body() dto: BadgeUserDto) {
+    return this.admin.awardBadge(this.actor(req), id, dto.username);
+  }
+
+  @Post('badges/:id/revoke')
+  revokeBadge(@Req() req: { user: Actor }, @Param('id') id: string, @Body() dto: BadgeUserDto) {
+    return this.admin.revokeBadge(this.actor(req), id, dto.username);
+  }
+
+  @Get('seo')
+  getSeo(@Req() req: { user: Actor }) {
+    return this.admin.getSeoReport(this.actor(req));
   }
 
   @Get('settings')

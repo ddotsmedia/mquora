@@ -15,17 +15,23 @@ type Community = {
   memberCount: number;
   postCount: number;
   createdAt: string;
+  parentId: string | null;
+  parent: { name: string } | null;
 };
 const LIMIT = 20;
 
 export default async function CommunitiesPage({ searchParams }: { searchParams: Promise<{ page?: string; q?: string }> }) {
   const sp = await searchParams;
   const page = Math.max(1, Number(sp.page) || 1);
-  const res = await adminFetch<{ data: Community[]; total: number }>('/communities', { query: { q: sp.q, page, limit: LIMIT } });
+  const [res, all] = await Promise.all([
+    adminFetch<{ data: Community[]; total: number }>('/communities', { query: { q: sp.q, page, limit: LIMIT } }),
+    adminFetch<{ data: Community[] }>('/communities', { query: { limit: 100 } }),
+  ]);
+  const parents = all.data.filter((c) => !c.parentId).map((c) => ({ id: c.id, name: c.name }));
 
   return (
     <div className="space-y-6">
-      <PageHeader title="Communities" description="Create, rename, change visibility or remove communities." actions={<><ActionButton label="Add 12 starter communities" run={createStarterCommunitiesAction} confirm="Create the starter set (Kerala, Gulf Life, Jobs, Health, Technology…)? Existing ones are skipped." /><NewCommunityForm /></>} />
+      <PageHeader title="Communities" description="Create, rename, change visibility or remove communities." actions={<><ActionButton label="Add 12 starter communities" run={createStarterCommunitiesAction} confirm="Create the starter set (Kerala, Gulf Life, Jobs, Health, Technology…)? Existing ones are skipped." /><NewCommunityForm parents={parents} /></>} />
       <Panel>
         <div className="mb-4">
           <SearchInput placeholder="Search by name or slug…" />
@@ -36,7 +42,7 @@ export default async function CommunitiesPage({ searchParams }: { searchParams: 
               <tr key={c.id} className="hover:bg-[var(--surface-2)]/60">
                 <td className="px-3 py-3">
                   <p className="font-medium">{c.name}</p>
-                  <p className="text-xs text-[var(--text-muted)]">/c/{c.slug}</p>
+                  <p className="text-xs text-[var(--text-muted)]">/c/{c.slug}{c.parent && <> · sub-category of {c.parent.name}</>}</p>
                   {c.description && <p className="mt-1 line-clamp-1 max-w-md text-xs text-[var(--text-secondary)]">{c.description}</p>}
                 </td>
                 <td className="px-3 py-3 text-[var(--text-secondary)]">{c.isPublic ? 'Public' : 'Private'}</td>

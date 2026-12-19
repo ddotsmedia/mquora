@@ -4,25 +4,36 @@ import { useState } from 'react';
 import { Field, SubmitButton, inputCls, useSubmit } from './forms';
 import { sendAnnouncementAction } from '@/app/admin/actions';
 
-export default function AnnouncementForm() {
+type Audience = 'ALL' | 'STAFF' | 'COMMUNITY';
+
+export default function AnnouncementForm({ communities = [] }: { communities?: { id: string; name: string }[] }) {
   const [title, setTitle] = useState('');
   const [body, setBody] = useState('');
   const [link, setLink] = useState('');
-  const [audience, setAudience] = useState<'ALL' | 'STAFF'>('ALL');
+  const [audience, setAudience] = useState<Audience>('ALL');
+  const [communityId, setCommunityId] = useState('');
+  const [confirming, setConfirming] = useState(false);
   const { pending, submit } = useSubmit();
+
+  const who =
+    audience === 'ALL' ? 'every user' : audience === 'STAFF' ? 'all staff' : `members of ${communities.find((c) => c.id === communityId)?.name ?? 'the community'}`;
+
+  function send() {
+    setConfirming(false);
+    submit(() => sendAnnouncementAction({ title, body, link: link || undefined, audience, communityId: audience === 'COMMUNITY' ? communityId : undefined }), () => {
+      setTitle('');
+      setBody('');
+      setLink('');
+    });
+  }
 
   return (
     <form
       className="space-y-4"
       onSubmit={(e) => {
         e.preventDefault();
-        const who = audience === 'ALL' ? 'every user' : 'all staff';
-        if (!window.confirm(`Send this announcement to ${who}? It can't be recalled.`)) return;
-        submit(() => sendAnnouncementAction({ title, body, link: link || undefined, audience }), () => {
-          setTitle('');
-          setBody('');
-          setLink('');
-        });
+        if (audience === 'COMMUNITY' && !communityId) return;
+        setConfirming(true);
       }}
     >
       <Field label="Title">
@@ -36,14 +47,35 @@ export default function AnnouncementForm() {
           <input pattern="/\S*" maxLength={200} value={link} onChange={(e) => setLink(e.target.value)} className={inputCls} placeholder="/" />
         </Field>
         <Field label="Audience">
-          <select value={audience} onChange={(e) => setAudience(e.target.value as 'ALL' | 'STAFF')} className={inputCls}>
+          <select value={audience} onChange={(e) => { setAudience(e.target.value as Audience); setConfirming(false); }} className={inputCls}>
             <option value="ALL">All users</option>
             <option value="STAFF">Staff only (admins & moderators)</option>
+            <option value="COMMUNITY">Members of one community</option>
           </select>
         </Field>
       </div>
+      {audience === 'COMMUNITY' && (
+        <Field label="Community">
+          <select required value={communityId} onChange={(e) => setCommunityId(e.target.value)} className={inputCls}>
+            <option value="">Choose a community…</option>
+            {communities.map((c) => (
+              <option key={c.id} value={c.id}>{c.name}</option>
+            ))}
+          </select>
+        </Field>
+      )}
       <p className="text-xs text-[var(--text-muted)]">{body.length}/1000 characters · delivered as an in-app notification</p>
-      <SubmitButton pending={pending} label="Send announcement" />
+      {confirming ? (
+        <div className="flex flex-wrap items-center gap-3 rounded-lg border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2 text-sm">
+          <span>Send this to {who}? It can't be recalled.</span>
+          <button type="button" onClick={send} disabled={pending} className="rounded-md bg-[var(--primary)] px-3 py-1 font-medium text-white hover:brightness-110 disabled:opacity-50">
+            {pending ? 'Sending…' : 'Yes, send'}
+          </button>
+          <button type="button" onClick={() => setConfirming(false)} className="rounded-md border border-[var(--border)] px-3 py-1 hover:bg-[var(--surface)]">Cancel</button>
+        </div>
+      ) : (
+        <SubmitButton pending={pending} label="Send announcement" />
+      )}
     </form>
   );
 }

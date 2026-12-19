@@ -94,6 +94,7 @@ export class CommunityCreateDto {
   @IsString() @Matches(SLUG) @MaxLength(50) slug!: string;
   @IsOptional() @IsString() @MaxLength(500) description?: string;
   @IsOptional() @IsBoolean() isPublic?: boolean;
+  @IsOptional() @IsString() @MaxLength(40) parentId?: string;
 }
 
 export class CommunityUpdateDto {
@@ -119,7 +120,17 @@ export class AnnouncementDto {
   @IsString() @MaxLength(120) title!: string;
   @IsString() @MaxLength(1000) body!: string;
   @IsOptional() @IsString() @Matches(/^\/[^\s]*$/) @MaxLength(200) link?: string;
-  @IsIn(['ALL', 'STAFF']) audience!: 'ALL' | 'STAFF';
+  @IsIn(['ALL', 'STAFF', 'COMMUNITY']) audience!: 'ALL' | 'STAFF' | 'COMMUNITY';
+  @IsOptional() @IsString() @MaxLength(40) communityId?: string;
+}
+
+export class BadgeCreateDto {
+  @IsString() @MaxLength(60) name!: string;
+  @IsOptional() @IsString() @MaxLength(200) description?: string;
+}
+
+export class BadgeUserDto {
+  @IsString() @MaxLength(60) username!: string;
 }
 
 export class SettingDto {
