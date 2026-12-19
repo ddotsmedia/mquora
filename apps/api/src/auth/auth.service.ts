@@ -8,6 +8,7 @@ import { isBanned } from '../shared/ban';
 import { decryptSecret, encryptSecret, matchTotp, newBackupCodes, newTotpSecret, normalizeBackupCode, otpauthUri } from './totp';
 import { sendMail } from '../shared/mailer';
 import { sharedPrisma } from '../shared/prisma';
+import { getSetting } from '../shared/settings';
 
 // Refresh tokens are 256-bit random values; a fast deterministic hash is enough to look them up.
 const hashToken = (raw: string) => createHash('sha256').update(raw).digest('hex');
@@ -29,7 +30,8 @@ export class AuthService {
     });
     // Same response whether or not the account exists, so registration cannot be used to enumerate accounts.
     if (existing) {
-      return { pending: true, message: 'Registration successful. Your account is awaiting admin approval before you can log in.' };
+      if (!requireApproval) return { pending: false, message: 'Registration successful. You can log in now.' };
+    return { pending: true, message: 'Registration successful. Your account is awaiting admin approval before you can log in.' };
     }
 
     const passwordHash = await argon2.hash(dto.password);
@@ -37,6 +39,7 @@ export class AuthService {
     const referrer = dto.ref
       ? await this.prisma.user.findUnique({ where: { referralCode: String(dto.ref) }, select: { id: true } })
       : null;
+    const requireApproval = await getSetting<boolean>('registration.requireApproval');
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const user = await (this.prisma as any).user.create({
       data: {
@@ -44,7 +47,7 @@ export class AuthService {
         displayName: dto.displayName,
         username: dto.username,
         passwordHash,
-        isApproved: false,
+        isApproved: !requireApproval,
         profile: { create: {} },
         ...(referrer ? { referredById: referrer.id } : {}),
       },
@@ -57,7 +60,7 @@ export class AuthService {
       data: {
         type: 'USER_REGISTRATION',
         title: 'New user registration',
-        body: `${dto.displayName} (@${dto.username}) registered and is awaiting approval`,
+        body: `${dto.displayName} (@${dto.username}) registered${requireApproval ? ' and is awaiting approval' : ''}`,
         link: `/admin/users/${user.id}`,
         relatedUserId: user.id,
       },

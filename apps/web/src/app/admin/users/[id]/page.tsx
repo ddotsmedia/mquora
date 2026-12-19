@@ -3,6 +3,7 @@ import { adminFetch, AdminApiError, getLiveRole } from '@/lib/admin-server';
 import { Badge, DataTable, PageHeader, Panel, formatDate } from '@/components/admin/ui';
 import BanControls from '@/components/admin/BanControls';
 import RoleSelect from '@/components/admin/RoleSelect';
+import DangerZone from '@/components/admin/DangerZone';
 import ActionButton from '@/components/admin/ActionButton';
 import { setVerifiedAction } from '@/app/admin/actions';
 import { isAdminRole, isSuperAdminRole } from '@/lib/roles';
@@ -118,6 +119,12 @@ export default async function UserDetailPage({ params }: { params: Promise<{ id:
           <p className="text-sm text-[var(--text-muted)]">No admin actions on this account yet.</p>
         )}
       </Panel>
+
+      {viewerIsSuperAdmin && u.role !== 'SUPER_ADMIN' && (
+        <Panel title="Danger zone">
+          <DangerZone userId={u.id} username={u.username} />
+        </Panel>
+      )}
     </div>
   );
 }

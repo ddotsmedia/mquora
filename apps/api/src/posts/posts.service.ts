@@ -9,6 +9,7 @@ import slug from 'slug';
 import { customAlphabet } from 'nanoid';
 import { recordActivity } from '../shared/streaks';
 import { sharedPrisma } from '../shared/prisma';
+import { getSetting } from '../shared/settings';
 import { isAdminRole } from '../shared/roles';
 
 @Injectable()
@@ -693,7 +694,8 @@ export class PostsService {
         where: { id: authorId },
         select: { isApproved: true, _count: { select: { posts: { where: { status: 'PUBLISHED' as any } } } } },
       });
-      if (user?.isApproved && (user._count?.posts ?? 0) >= 3) return 'PUBLISHED';
+      const minPosts = await getSetting<number>('posts.autoPublishMinPosts');
+      if (user?.isApproved && (user._count?.posts ?? 0) >= minPosts) return 'PUBLISHED';
     } catch { /* fallback */ }
 
     return 'PENDING_REVIEW';

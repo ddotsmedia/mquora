@@ -7,6 +7,7 @@ import { isBanned } from '../shared/ban';
 import { REFERRAL_CAP, REFERRAL_REPUTATION } from '../shared/referrals';
 import { sharedPrisma } from '../shared/prisma';
 import { isAdminRole, isSuperAdminRole, STAFF_ROLES } from '../shared/roles';
+import { SETTINGS, getSetting, saveSetting, settingDef } from '../shared/settings';
 
 export interface Actor {
   id: string;
@@ -40,8 +41,8 @@ export class AdminService {
     if (!isAdminRole(actor.role)) throw new ForbiddenException('Only admins can do this');
   }
 
-  private requireSuperAdmin(actor: Actor) {
-    if (!isSuperAdminRole(actor.role)) throw new ForbiddenException('Only super admins can change roles');
+  private requireSuperAdmin(actor: Actor, message = 'Only super admins can change roles') {
+    if (!isSuperAdminRole(actor.role)) throw new ForbiddenException(message);
   }
 
   private async loadUser(id: string) {
@@ -418,6 +419,95 @@ export class AdminService {
     });
 
     return { processed: unresolved.length };
+  }
+
+  // ---------- site settings ----------
+
+  async getSettings(actor: Actor) {
+    this.requireAdmin(actor);
+    return Promise.all(SETTINGS.map(async (d) => ({ ...d, value: await getSetting<boolean | number>(d.key) })));
+  }
+
+  async setSetting(actor: Actor, key: string, value: boolean | number) {
+    this.requireSuperAdmin(actor, 'Only super admins can change site settings');
+    const def = settingDef(key);
+    if (!def) throw new BadRequestException('Unknown setting');
+    if (typeof value !== def.type) throw new BadRequestException(`Expected a ${def.type}`);
+    if (def.type === 'number') {
+      const n = value as number;
+      if (!Number.isInteger(n) || n < (def.min ?? 0) || n > (def.max ?? 1_000_000)) {
+        throw new BadRequestException(`Enter a whole number from ${def.min ?? 0} to ${def.max ?? 1_000_000}`);
+      }
+    }
+    const previous = await getSetting<boolean | number>(key);
+    await saveSetting(key, value);
+    await this.audit(actor.id, 'SETTING_SET', 'SETTING', key, { from: previous, to: value });
+    return { key, value };
+  }
+
+  // ---------- more exports ----------
+
+  async exportCsv(actor: Actor, kind: 'posts' | 'reports' | 'audit'): Promise<string> {
+    this.requireAdmin(actor);
+    // Quote every cell; neutralise spreadsheet formula injection.
+    const cell = (v: unknown) => {
+      let s = v === null || v === undefined ? '' : v instanceof Date ? v.toISOString() : typeof v === 'object' ? JSON.stringify(v) : String(v);
+      if (/^[=+\-@]/.test(s)) s = `'${s}`;
+      return `"${s.replace(/"/g, '""')}"`;
+    };
+    let head: string[];
+    let lines: string[];
+    if (kind === 'posts') {
+      const rows = await this.prisma.post.findMany({
+        where: { deletedAt: null },
+        select: { id: true, title: true, status: true, language: true, voteScore: true, answerCount: true, createdAt: true, author: { select: { username: true } }, community: { select: { slug: true } } },
+        orderBy: { createdAt: 'desc' },
+        take: 50_000,
+      });
+      head = ['id', 'title', 'status', 'language', 'votes', 'answers', 'author', 'community', 'createdAt'];
+      lines = rows.map((p) => [p.id, p.title, p.status, p.language, p.voteScore, p.answerCount, p.author.username, p.community?.slug, p.createdAt].map(cell).join(','));
+    } else if (kind === 'reports') {
+      const rows = await this.prisma.report.findMany({
+        select: { id: true, targetType: true, targetId: true, reason: true, status: true, createdAt: true, resolvedAt: true, reporter: { select: { username: true } }, resolver: { select: { username: true } } },
+        orderBy: { createdAt: 'desc' },
+        take: 50_000,
+      });
+      head = ['id', 'targetType', 'targetId', 'reason', 'status', 'reporter', 'resolvedBy', 'createdAt', 'resolvedAt'];
+      lines = rows.map((r) => [r.id, r.targetType, r.targetId, r.reason, r.status, r.reporter.username, r.resolver?.username, r.createdAt, r.resolvedAt].map(cell).join(','));
+    } else {
+      const rows = await this.prisma.auditLog.findMany({
+        select: { id: true, action: true, targetType: true, targetId: true, metadata: true, createdAt: true, actor: { select: { username: true } } },
+        orderBy: { createdAt: 'desc' },
+        take: 50_000,
+      });
+      head = ['id', 'action', 'actor', 'targetType', 'targetId', 'details', 'createdAt'];
+      lines = rows.map((a) => [a.id, a.action, a.actor?.username, a.targetType, a.targetId, a.metadata, a.createdAt].map(cell).join(','));
+    }
+    await this.audit(actor.id, `${kind.toUpperCase()}_EXPORT`, 'EXPORT', kind, { rows: lines.length });
+    return [head.join(','), ...lines].join('\n');
+  }
+
+  // ---------- danger zone ----------
+
+  // Closes an account: signs them out everywhere, blocks login, and can hide everything they posted.
+  // Rows are kept (soft delete) so reports and history still resolve; nothing is erased from the database.
+  async deleteUser(actor: Actor, userId: string, removeContent: boolean) {
+    this.requireSuperAdmin(actor, 'Only super admins can delete accounts');
+    if (actor.id === userId) throw new BadRequestException('You cannot delete your own account here');
+    const target = await this.loadUser(userId);
+    if (isSuperAdminRole(target.role)) throw new ForbiddenException('Demote a super admin before deleting the account');
+    const counts = { posts: 0, answers: 0, comments: 0 };
+    await this.prisma.$transaction(async (tx) => {
+      if (removeContent) {
+        counts.posts = (await tx.post.updateMany({ where: { authorId: userId, status: { not: 'REMOVED' } }, data: { status: 'REMOVED' } })).count;
+        counts.answers = (await tx.answer.updateMany({ where: { authorId: userId, status: { not: 'REMOVED' } }, data: { status: 'REMOVED' } })).count;
+        counts.comments = (await tx.comment.updateMany({ where: { authorId: userId, status: { not: 'REMOVED' } }, data: { status: 'REMOVED' } })).count;
+      }
+      await tx.session.deleteMany({ where: { userId } });
+      await tx.user.update({ where: { id: userId }, data: { deletedAt: new Date() } });
+    });
+    await this.audit(actor.id, 'USER_DELETE', 'USER', userId, { removeContent, ...counts });
+    return { ok: true, ...counts };
   }
 
   // ---------- communities ----------

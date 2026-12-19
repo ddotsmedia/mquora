@@ -34,7 +34,9 @@ export function RegisterForm({ referralCode }: { referralCode?: string }) {
         const msg = Array.isArray(data.message) ? data.message.join(', ') : data.message || 'Registration failed';
         setError(msg);
       } else {
-        router.push('/register?pending=1');
+        const data = (await res.json().catch(() => ({}))) as { pending?: boolean };
+        // pending is false when an admin has switched off approval for new accounts.
+        router.push(data.pending === false ? '/login?registered=1' : '/register?pending=1');
       }
     } catch {
       setError('Network error. Please try again.');

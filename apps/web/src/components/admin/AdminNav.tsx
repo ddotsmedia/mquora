@@ -22,6 +22,7 @@ import {
   Megaphone,
   Activity,
   Clock,
+  Settings,
 } from 'lucide-react';
 
 export const sections = [
@@ -63,6 +64,7 @@ export const sections = [
       { href: '/admin/system', label: 'System health', icon: Activity },
       { href: '/admin/audit', label: 'Audit log', icon: ScrollText },
       { href: '/admin/ai', label: 'Queues', icon: Layers },
+      { href: '/admin/settings', label: 'Site settings', icon: Settings },
       { href: '/admin/config', label: 'Feature flags', icon: Flag },
     ],
   },

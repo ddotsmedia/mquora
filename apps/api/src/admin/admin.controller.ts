@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, Header, Param, Patch, Post, Query, Req, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Header, NotFoundException, Param, Patch, Post, Query, Req, UseGuards } from '@nestjs/common';
 import { UserRole } from '@prisma/client';
 import { JwtAuthGuard } from '../guards/jwt-auth.guard';
 import { AdminGuard } from '../guards/admin.guard';
@@ -6,6 +6,8 @@ import { ModeratorGuard } from '../guards/moderator.guard';
 import { AdminService, Actor } from './admin.service';
 import {
   AnnouncementDto,
+  DeleteUserDto,
+  SettingDto,
   AuditQueryDto,
   BulkActionDto,
   CommunityCreateDto,
@@ -56,6 +58,29 @@ export class AdminController {
       this.admin.getUsers({ pending: true, limit: 20 }),
       this.admin.getContent({ status: 'PENDING_REVIEW' as any, limit: 20 }),
     ]).then(([users, posts]) => ({ users: users.data, userTotal: users.total, posts: posts.data, postTotal: posts.total }));
+  }
+
+  @Get('settings')
+  getSettings(@Req() req: { user: Actor }) {
+    return this.admin.getSettings(this.actor(req));
+  }
+
+  @Patch('settings')
+  setSetting(@Req() req: { user: Actor }, @Body() dto: SettingDto) {
+    return this.admin.setSetting(this.actor(req), dto.key, dto.value);
+  }
+
+  @Get('export/:kind')
+  @Header('Content-Type', 'text/csv; charset=utf-8')
+  @Header('Content-Disposition', 'attachment; filename="askvyo-export.csv"')
+  exportCsv(@Req() req: { user: Actor }, @Param('kind') kind: string) {
+    if (kind !== 'posts' && kind !== 'reports' && kind !== 'audit') throw new NotFoundException('Unknown export');
+    return this.admin.exportCsv(this.actor(req), kind);
+  }
+
+  @Post('users/:id/delete')
+  deleteUser(@Req() req: { user: Actor }, @Param('id') id: string, @Body() dto: DeleteUserDto) {
+    return this.admin.deleteUser(this.actor(req), id, dto.removeContent);
   }
 
   // Declared before users/:id so "export" is not treated as an id.
