@@ -4,6 +4,7 @@ import { Queue } from 'bull';
 import { Prisma, PrismaClient } from '@prisma/client';
 import { LanguageService } from '../shared/language.service';
 import { transliterate } from '../lib/transliterate';
+import { romanize } from '../lib/romanize';
 import slug from 'slug';
 import { customAlphabet } from 'nanoid';
 import { recordActivity } from '../shared/streaks';
@@ -26,7 +27,9 @@ export class PostsService {
     await this.assertCanPostIn(communityId as string | undefined, authorId);
     await recordActivity(this.prisma, authorId).catch(() => undefined);
     const contentProcessed = this.languageService.processContent(`${title} ${body}`);
-    const seoSlug = `${this.nanoid()}-${slug(title as string, { lower: true }).slice(0, 50)}`;
+    // Readable slug: Malayalam titles are romanized first, then a short random id keeps it unique.
+    const titleSlug = slug(romanize(title as string), { lower: true }).slice(0, 50).replace(/-+$/, '') || 'question';
+    const seoSlug = `${titleSlug}-${this.nanoid()}`;
 
     const post = await this.prisma.post.create({
       data: {
