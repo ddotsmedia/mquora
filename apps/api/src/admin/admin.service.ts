@@ -139,6 +139,121 @@ export class AdminService {
     return { days: [...buckets.values()] };
   }
 
+  // ---------- insight pages ----------
+
+  private async zrange(key: string, limit: number) {
+    const rows = await this.redis.zrevrange(key, 0, limit - 1, 'WITHSCORES');
+    const items: { query: string; count: number }[] = [];
+    for (let i = 0; i < rows.length; i += 2) items.push({ query: rows[i], count: Number(rows[i + 1]) });
+    return items;
+  }
+
+  // Search stats kept in Redis by SearchService. Counting starts when this feature is deployed.
+  async getSearchInsights() {
+    const [top, zero, total, zeroTotal] = await Promise.all([
+      this.zrange('search:top', 25),
+      this.zrange('search:zero', 25),
+      this.redis.get('search:total'),
+      this.redis.get('search:zero:total'),
+    ]);
+    const t = Number(total ?? 0);
+    const z = Number(zeroTotal ?? 0);
+    return { top, zero, total: t, zeroTotal: z, hitRate: t ? Math.round(((t - z) / t) * 100) : null };
+  }
+
+  // Weekly sign-up cohorts: share of each cohort that signed in again in week 0, 1, 2 ...
+  async getRetention() {
+    const [rows, sizes, inactive, inactiveTop] = await Promise.all([
+      this.prisma.$queryRaw<{ cohort: string; k: number; n: number }[]>(Prisma.sql`
+        WITH c AS (SELECT id, date_trunc('week', "createdAt") AS wk FROM "User"
+                   WHERE "createdAt" >= date_trunc('week', now()) - interval '7 weeks' AND "deletedAt" IS NULL)
+        SELECT to_char(c.wk, 'YYYY-MM-DD') AS cohort,
+               floor(extract(epoch from (date_trunc('week', s."createdAt") - c.wk)) / 604800)::int AS k,
+               count(DISTINCT s."userId")::int AS n
+        FROM c JOIN "Session" s ON s."userId" = c.id AND s."createdAt" >= c.wk
+        GROUP BY 1, 2`),
+      this.prisma.$queryRaw<{ cohort: string; n: number }[]>(Prisma.sql`
+        SELECT to_char(date_trunc('week', "createdAt"), 'YYYY-MM-DD') AS cohort, count(*)::int AS n FROM "User"
+        WHERE "createdAt" >= date_trunc('week', now()) - interval '7 weeks' AND "deletedAt" IS NULL GROUP BY 1`),
+      this.prisma.user.count({ where: { deletedAt: null, createdAt: { lt: new Date(Date.now() - 30 * DAY) }, OR: [{ lastActiveDay: null }, { lastActiveDay: { lt: new Date(Date.now() - 30 * DAY).toISOString().slice(0, 10) } }] } }),
+      this.prisma.user.findMany({
+        where: { deletedAt: null, createdAt: { lt: new Date(Date.now() - 30 * DAY) }, OR: [{ lastActiveDay: null }, { lastActiveDay: { lt: new Date(Date.now() - 30 * DAY).toISOString().slice(0, 10) } }] },
+        orderBy: { reputationScore: 'desc' },
+        take: 10,
+        select: { id: true, username: true, displayName: true, reputationScore: true, lastActiveDay: true },
+      }),
+    ]);
+    const size = new Map(sizes.map((r) => [r.cohort, Number(r.n)]));
+    const cohorts = [...size.keys()].sort().map((cohort) => {
+      const total = size.get(cohort) ?? 0;
+      const weeks: (number | null)[] = [];
+      const ageWeeks = Math.floor((Date.now() - new Date(`${cohort}T00:00:00Z`).getTime()) / (7 * DAY));
+      for (let k = 0; k <= 7; k++) {
+        if (k > ageWeeks) { weeks.push(null); continue; }
+        const hit = rows.find((r) => r.cohort === cohort && r.k === k);
+        weeks.push(total ? Math.round((Number(hit?.n ?? 0) / total) * 100) : 0);
+      }
+      return { cohort, size: total, weeks };
+    });
+    return { cohorts, inactiveCount: inactive, inactiveTop };
+  }
+
+  async getReportAnalytics(days = 30) {
+    const n = Math.min(Math.max(days, 7), 90);
+    const since = new Date(Date.now() - n * DAY);
+    const [byReason, byStatus, offenders, responders] = await Promise.all([
+      this.prisma.report.groupBy({ by: ['reason'], where: { createdAt: { gte: since } }, _count: { _all: true }, orderBy: { _count: { reason: 'desc' } } }),
+      this.prisma.report.groupBy({ by: ['status'], where: { createdAt: { gte: since } }, _count: { _all: true } }),
+      this.prisma.$queryRaw<{ id: string; username: string; c: number }[]>(Prisma.sql`
+        SELECT u.id, u.username, count(*)::int AS c FROM (
+          SELECT p."authorId" AS uid FROM "Report" r JOIN "Post" p ON p.id = r."targetId" WHERE r."createdAt" >= ${since}
+          UNION ALL
+          SELECT a."authorId" AS uid FROM "Report" r JOIN "Answer" a ON a.id = r."targetId" WHERE r."createdAt" >= ${since}
+        ) x JOIN "User" u ON u.id = x.uid WHERE u."deletedAt" IS NULL
+        GROUP BY u.id HAVING count(*) >= 2 ORDER BY c DESC LIMIT 10`),
+      this.prisma.$queryRaw<{ username: string; n: number; h: number }[]>(Prisma.sql`
+        SELECT u.username, count(*)::int AS n, avg(extract(epoch from (r."resolvedAt" - r."createdAt")) / 3600)::float AS h
+        FROM "Report" r JOIN "User" u ON u.id = r."resolvedBy"
+        WHERE r."resolvedAt" >= ${since} GROUP BY u.id ORDER BY n DESC LIMIT 10`),
+    ]);
+    return {
+      days: n,
+      byReason: byReason.map((r) => ({ reason: r.reason, count: r._count._all })),
+      byStatus: byStatus.map((r) => ({ status: r.status, count: r._count._all })),
+      repeatOffenders: offenders.map((r) => ({ id: r.id, username: r.username, reports: Number(r.c) })),
+      responders: responders.map((r) => ({ username: r.username, resolved: Number(r.n), avgHours: Math.round(Number(r.h) * 10) / 10 })),
+    };
+  }
+
+  // Last 7 days against the 7 before. Feeds the printable weekly report and its CSV.
+  async getWeeklySummary() {
+    const now = Date.now();
+    const a = new Date(now - 7 * DAY);
+    const b = new Date(now - 14 * DAY);
+    const range = (from: Date, to?: Date) => ({ gte: from, ...(to ? { lt: to } : {}) });
+    const pair = async (fn: (r: { gte: Date; lt?: Date }) => Promise<number>) => [await fn(range(a)), await fn(range(b, a))] as const;
+    const [users, posts, answers, comments, reports, resolved, bans, views] = await Promise.all([
+      pair((r) => this.prisma.user.count({ where: { createdAt: r } })),
+      pair((r) => this.prisma.post.count({ where: { createdAt: r, status: { not: 'DELETED' } } })),
+      pair((r) => this.prisma.answer.count({ where: { createdAt: r } })),
+      pair((r) => this.prisma.comment.count({ where: { createdAt: r } })),
+      pair((r) => this.prisma.report.count({ where: { createdAt: r } })),
+      pair((r) => this.prisma.report.count({ where: { resolvedAt: r } })),
+      pair((r) => this.prisma.auditLog.count({ where: { createdAt: r, action: 'USER_BAN' } })),
+      pair((r) => this.prisma.postView.count({ where: { createdAt: r } })),
+    ]);
+    const row = (metric: string, v: readonly [number, number]) => ({ metric, current: v[0], previous: v[1] });
+    return {
+      generatedAt: new Date().toISOString(),
+      from: a.toISOString(),
+      to: new Date(now).toISOString(),
+      rows: [
+        row('New members', users), row('Posts', posts), row('Answers', answers), row('Comments', comments),
+        row('Question views', views), row('Reports received', reports), row('Reports resolved', resolved), row('Members banned', bans),
+      ],
+    };
+  }
+
   // One call for the whole visual dashboard: KPIs with trends, funnel, heatmap, language split,
   // leaderboards, health strip and the needs-attention list. Read-only.
   async getDashboard(days = 30) {
@@ -775,7 +890,7 @@ export class AdminService {
 
   // ---------- more exports ----------
 
-  async exportCsv(actor: Actor, kind: 'posts' | 'reports' | 'audit'): Promise<string> {
+  async exportCsv(actor: Actor, kind: 'posts' | 'reports' | 'audit' | 'summary'): Promise<string> {
     this.requireAdmin(actor);
     // Quote every cell; neutralise spreadsheet formula injection.
     const cell = (v: unknown) => {
@@ -802,6 +917,10 @@ export class AdminService {
       });
       head = ['id', 'targetType', 'targetId', 'reason', 'status', 'reporter', 'resolvedBy', 'createdAt', 'resolvedAt'];
       lines = rows.map((r) => [r.id, r.targetType, r.targetId, r.reason, r.status, r.reporter.username, r.resolver?.username, r.createdAt, r.resolvedAt].map(cell).join(','));
+    } else if (kind === 'summary') {
+      const sm = await this.getWeeklySummary();
+      head = ['metric', 'last 7 days', 'previous 7 days', 'change'];
+      lines = sm.rows.map((r) => [r.metric, r.current, r.previous, r.current - r.previous].map(cell).join(','));
     } else {
       const rows = await this.prisma.auditLog.findMany({
         select: { id: true, action: true, targetType: true, targetId: true, metadata: true, createdAt: true, actor: { select: { username: true } } },

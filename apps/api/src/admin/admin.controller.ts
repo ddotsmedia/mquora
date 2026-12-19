@@ -49,6 +49,26 @@ export class AdminController {
     return this.admin.getStats();
   }
 
+  @Get('insights/search')
+  getSearchInsights() {
+    return this.admin.getSearchInsights();
+  }
+
+  @Get('insights/retention')
+  getRetention() {
+    return this.admin.getRetention();
+  }
+
+  @Get('insights/reports')
+  getReportAnalytics(@Query() q: DaysQueryDto) {
+    return this.admin.getReportAnalytics(q.days);
+  }
+
+  @Get('insights/weekly')
+  getWeeklySummary() {
+    return this.admin.getWeeklySummary();
+  }
+
   @Get('dashboard')
   getDashboard(@Query() q: DaysQueryDto) {
     return this.admin.getDashboard(q.days);
@@ -112,7 +132,7 @@ export class AdminController {
   @Header('Content-Type', 'text/csv; charset=utf-8')
   @Header('Content-Disposition', 'attachment; filename="askvyo-export.csv"')
   exportCsv(@Req() req: { user: Actor }, @Param('kind') kind: string) {
-    if (kind !== 'posts' && kind !== 'reports' && kind !== 'audit') throw new NotFoundException('Unknown export');
+    if (kind !== 'posts' && kind !== 'reports' && kind !== 'audit' && kind !== 'summary') throw new NotFoundException('Unknown export');
     return this.admin.exportCsv(this.actor(req), kind);
   }
 
