@@ -5,11 +5,12 @@ import AdminNav from '@/components/admin/AdminNav';
 import CommandPalette from '@/components/admin/CommandPalette';
 import SignOutButton from '@/components/sign-out-button';
 import { isStaffRole } from '@/lib/roles';
+import { getLiveRole } from '@/lib/admin-server';
 
 
 export default async function AdminLayout({ children }: { children: React.ReactNode }) {
   const session = await auth();
-  const role = session?.user?.role;
+  const role = session ? await getLiveRole() : undefined;
   if (!session || !role || !isStaffRole(role)) redirect('/login?callbackUrl=/admin/dashboard');
   if (!session.user?.accessToken || session.error) redirect('/login?expired=1&callbackUrl=/admin/dashboard');
 

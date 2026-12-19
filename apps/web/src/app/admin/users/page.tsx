@@ -1,5 +1,8 @@
 import Link from 'next/link';
-import { adminFetch } from '@/lib/admin-server';
+import { auth } from '@/auth';
+import { adminFetch, getLiveRole } from '@/lib/admin-server';
+import RoleSelect from '@/components/admin/RoleSelect';
+import { isSuperAdminRole } from '@/lib/roles';
 import { Badge, DataTable, EmptyState, PageHeader, Panel, formatDate } from '@/components/admin/ui';
 import Pagination from '@/components/admin/Pagination';
 import SearchInput from '@/components/admin/SearchInput';
@@ -21,6 +24,8 @@ const LIMIT = 20;
 export default async function UsersPage({ searchParams }: { searchParams: Promise<{ q?: string; role?: string; page?: string }> }) {
   const sp = await searchParams;
   const page = Math.max(1, Number(sp.page) || 1);
+  const session = await auth();
+  const viewerIsSuperAdmin = isSuperAdminRole(await getLiveRole());
   const res = await adminFetch<{ data: UserRow[]; total: number }>('/users', {
     query: { q: sp.q, role: sp.role, page, limit: LIMIT },
   });
@@ -65,7 +70,9 @@ export default async function UsersPage({ searchParams }: { searchParams: Promis
                   <p className="font-medium">{u.displayName}</p>
                   <p className="text-xs text-[var(--text-muted)]">@{u.username} · {u.email}</p>
                 </td>
-                <td className="px-3 py-3"><Badge value={u.role} /></td>
+                <td className="px-3 py-3">
+                  {viewerIsSuperAdmin && u.id !== session?.user?.id ? <RoleSelect userId={u.id} current={u.role} /> : <Badge value={u.role} />}
+                </td>
                 <td className="px-3 py-3"><Badge value={u.status} /></td>
                 <td className="px-3 py-3 tabular-nums">{u.reputationScore}</td>
                 <td className="px-3 py-3 text-[var(--text-secondary)]">{formatDate(u.createdAt)}</td>

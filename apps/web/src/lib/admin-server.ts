@@ -1,3 +1,4 @@
+import { cache } from 'react';
 import { redirect } from 'next/navigation';
 import { auth } from '@/auth';
 
@@ -53,3 +54,18 @@ export async function adminFetch<T>(
   }
   return (await res.json()) as T;
 }
+
+// The signed-in user's current role, read from the API. The role in the session is fixed at sign-in,
+// so it goes stale after a promotion or demotion. Falls back to the session role if the call fails.
+export const getLiveRole = cache(async (): Promise<string | undefined> => {
+  const session = await auth();
+  const token = session?.user?.accessToken;
+  if (!token) return session?.user?.role;
+  try {
+    const res = await fetch(`${ORIGIN}/api/v1/users/me`, { headers: { Authorization: `Bearer ${token}` }, cache: 'no-store' });
+    if (res.ok) return ((await res.json()) as { role?: string }).role ?? session?.user?.role;
+  } catch {
+    // fall through to the session role
+  }
+  return session?.user?.role;
+});
