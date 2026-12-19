@@ -71,7 +71,7 @@ export function Navbar() {
         </Link>
 
         {/* Search bar */}
-        <div className="flex-1 min-w-0 max-w-md hidden sm:block">
+        <div className="flex-1 min-w-[11rem] max-w-md hidden sm:block">
           <div className="relative">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[var(--text-muted)]" />
             <form action="/search" role="search">
@@ -87,7 +87,7 @@ export function Navbar() {
         </div>
 
         {/* Nav links */}
-        <div className="hidden lg:flex items-center gap-6">
+        <div className="hidden xl:flex items-center gap-4 shrink-0 whitespace-nowrap">
           {navItems.map((item) => (
             <NavLink key={item.href} href={item.href} active={pathname === item.href}>
               {item.label}
@@ -98,7 +98,7 @@ export function Navbar() {
         {/* Actions */}
         <div className="flex items-center gap-2 ml-auto">
           <NotificationBell />
-          <LanguageToggle className="hidden lg:flex" />
+          <LanguageToggle className="hidden xl:flex" />
           <ThemeToggle />
           <Link
             href="/create/article"
@@ -117,7 +117,7 @@ export function Navbar() {
           </Link>
 
           {session ? (
-            <div className="hidden lg:flex items-center gap-3">
+            <div className="hidden xl:flex items-center gap-3">
               {isStaff && (
                 <Link href="/admin/dashboard" className="text-sm font-medium text-[var(--primary)] hover:underline">
                   {t('nav.admin')}
@@ -146,7 +146,7 @@ export function Navbar() {
               </button>
             </div>
           ) : (
-            <div className="hidden lg:flex items-center gap-2">
+            <div className="hidden xl:flex items-center gap-2">
               <Link
                 href="/login"
                 className="px-3 py-2 text-sm text-[var(--text-secondary)] hover:text-[var(--text)] transition-colors"
@@ -172,7 +172,7 @@ export function Navbar() {
             onClick={() => setMobileOpen(!mobileOpen)}
             aria-label={mobileOpen ? 'Close menu' : 'Open menu'}
             aria-expanded={mobileOpen}
-            className="lg:hidden p-2.5 rounded-full hover:bg-[var(--surface-2)] transition-colors"
+            className="xl:hidden p-2.5 rounded-full hover:bg-[var(--surface-2)] transition-colors"
           >
             {mobileOpen ? <X size={20} /> : <Menu size={20} />}
           </button>
@@ -182,7 +182,7 @@ export function Navbar() {
       {/* Mobile menu */}
       {mobileOpen && (
         <div
-          className="lg:hidden border-t border-[var(--border)] bg-[var(--surface)] p-4 space-y-3"
+          className="xl:hidden border-t border-[var(--border)] bg-[var(--surface)] p-4 space-y-3"
           onClick={() => setMobileOpen(false)}
         >
           {navItems.map((item) => (
