@@ -25,6 +25,7 @@ export async function GET() {
 
 ## About the site
 - [About](${base}/about)
+- [FAQ](${base}/faq)
 - [Community guidelines](${base}/guidelines)
 - [Terms of use](${base}/terms)
 - [Privacy policy](${base}/privacy)

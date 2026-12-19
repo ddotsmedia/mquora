@@ -13,7 +13,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const staticPages: MetadataRoute.Sitemap = [
     // No lastModified on static pages: a fresh timestamp on every build tells crawlers nothing.
     { url: base, changeFrequency: 'daily', priority: 1 },
-    ...['/communities', '/discover', '/leaderboard', '/tags', '/about', '/guidelines', '/privacy', '/terms'].map((p) => ({
+    ...['/communities', '/discover', '/leaderboard', '/tags', '/about', '/faq', '/guidelines', '/privacy', '/terms'].map((p) => ({
       url: `${base}${p}`,
       changeFrequency: 'weekly' as const,
       priority: 0.8,
