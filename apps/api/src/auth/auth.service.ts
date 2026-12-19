@@ -30,8 +30,7 @@ export class AuthService {
     });
     // Same response whether or not the account exists, so registration cannot be used to enumerate accounts.
     if (existing) {
-      if (!requireApproval) return { pending: false, message: 'Registration successful. You can log in now.' };
-    return { pending: true, message: 'Registration successful. Your account is awaiting admin approval before you can log in.' };
+      return { pending: true, message: 'Registration successful. Your account is awaiting admin approval before you can log in.' };
     }
 
     const passwordHash = await argon2.hash(dto.password);
@@ -66,6 +65,7 @@ export class AuthService {
       },
     });
 
+    if (!requireApproval) return { pending: false, message: 'Registration successful. You can log in now.' };
     return { pending: true, message: 'Registration successful. Your account is awaiting admin approval before you can log in.' };
   }
 
