@@ -19,6 +19,7 @@ import { AnswerSummary } from '@/components/AnswerSummary';
 import { AnswerVoting } from '@/components/AnswerVoting';
 import Link from 'next/link';
 import { ShareButtons } from '@/components/share-buttons';
+import { PrintButton } from '@/components/print-button';
 import { AcceptButton } from '@/components/accept-button';
 import { VerifiedBadge } from '@/components/verified-badge';
 import { FollowQuestionButton } from '@/components/follow-question-button';
@@ -268,7 +269,7 @@ export default async function PostPage({ params, searchParams }: { params: Promi
           </div>
         )}
 
-        <div className="mb-2"><ShareButtons title={post.title} path={`/q/${post.seoSlug}`} /></div>
+        <div className="mb-2 flex flex-wrap items-center gap-2"><ShareButtons title={post.title} path={`/q/${post.seoSlug}`} /><PrintButton /></div>
 
         <div className="mt-4 flex items-center gap-2">
           <AskToAnswer postId={post.id} />
