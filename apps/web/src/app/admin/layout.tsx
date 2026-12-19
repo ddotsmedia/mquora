@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { auth } from '@/auth';
 import AdminNav from '@/components/admin/AdminNav';
 import CommandPalette from '@/components/admin/CommandPalette';
+import SignOutButton from '@/components/sign-out-button';
 import { isStaffRole } from '@/lib/roles';
 
 
@@ -48,6 +49,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
               {role === 'SUPER_ADMIN' ? 'Super admin' : role === 'ADMIN' ? 'Admin' : 'Moderator'}
             </span>
             <Link href="/" className="text-sm text-[var(--text-secondary)] hover:text-[var(--text)]">View site →</Link>
+            <SignOutButton />
           </div>
         </header>
         <main className="mx-auto max-w-7xl px-4 py-6 md:px-8 md:py-8">{children}</main>
