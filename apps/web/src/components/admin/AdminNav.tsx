@@ -23,6 +23,9 @@ import {
   Activity,
   Clock,
   Settings,
+  UserCheck,
+  ShieldAlert,
+  ShieldCheck,
 } from 'lucide-react';
 
 export const sections = [
@@ -45,6 +48,7 @@ export const sections = [
     title: 'People',
     items: [
       { href: '/admin/users', label: 'Users', icon: Users },
+      { href: '/admin/team', label: 'Staff team', icon: ShieldCheck },
       { href: '/admin/communities', label: 'Communities', icon: Building2 },
       { href: '/admin/announcements', label: 'Announcements', icon: Megaphone },
     ],
@@ -54,6 +58,8 @@ export const sections = [
     items: [
       { href: '/admin/content', label: 'Content', icon: Newspaper },
       { href: '/admin/moderation', label: 'Moderation', icon: Shield },
+      { href: '/admin/spam', label: 'Spam watch', icon: ShieldAlert },
+      { href: '/admin/moderators', label: 'Moderator activity', icon: UserCheck },
       { href: '/admin/tags', label: 'Tags', icon: Tags },
       { href: '/admin/duplicates', label: 'Duplicates', icon: GitMerge },
     ],

@@ -21,6 +21,24 @@ export class ContentQueryDto extends PageQueryDto {
 
 export class ReportsQueryDto extends PageQueryDto {
   @IsOptional() @IsIn(['PENDING', 'UNDER_REVIEW', 'RESOLVED', 'ALL']) status?: string;
+  @IsOptional() @IsString() @MaxLength(60) reason?: string;
+  @IsOptional() @IsIn(['me', 'unassigned']) assignee?: string;
+}
+
+export class AssignDto {
+  @IsOptional() @IsString() @MaxLength(40) assigneeId?: string | null;
+}
+
+export class BulkUsersDto {
+  @IsArray() @IsString({ each: true }) ids!: string[];
+  @IsIn(['BAN', 'UNBAN', 'VERIFY', 'APPROVE']) action!: 'BAN' | 'UNBAN' | 'VERIFY' | 'APPROVE';
+  @IsOptional() @IsInt() @Min(0) @Max(3650) days?: number;
+  @IsOptional() @IsString() @MaxLength(300) reason?: string;
+}
+
+export class BulkContentDto {
+  @IsArray() @IsString({ each: true }) ids!: string[];
+  @IsIn(['REMOVE', 'RESTORE']) action!: 'REMOVE' | 'RESTORE';
 }
 
 export class AuditQueryDto extends PageQueryDto {
@@ -34,6 +52,15 @@ export class DaysQueryDto {
 export class BanDto {
   // 0 = permanent
   @IsInt() @Min(0) @Max(3650) days!: number;
+  @IsOptional() @IsString() @MaxLength(300) reason?: string;
+}
+
+export class NoteDto {
+  @IsString() @MaxLength(1000) note!: string;
+}
+
+export class WarnDto {
+  @IsString() @MaxLength(500) reason!: string;
 }
 
 export class VerifyDto {
