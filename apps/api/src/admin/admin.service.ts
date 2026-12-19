@@ -254,6 +254,141 @@ export class AdminService {
     };
   }
 
+  // One call for the whole visual dashboard: KPIs with trends, funnel, heatmap, language split,
+  // leaderboards, health strip and the needs-attention list. Read-only.
+  async getDashboard(days = 30) {
+    const n = Math.min(Math.max(days, 7), 90);
+    const now = Date.now();
+    const since = new Date(now - n * DAY);
+    const prevSince = new Date(now - 2 * n * DAY);
+    const num = (v: unknown) => Number(v ?? 0);
+
+    const [ts, ext] = await Promise.all([this.getTimeseries(n), this.getExtendedAnalytics()]);
+
+    const [
+      prevUsers, prevPosts, prevAnswers, prevLogins,
+      views, signups, verified, contributedRows, returnedRows,
+      heatRows, langRows, contributorRows, communityRows,
+      health, unassigned, oldestReport, pendingUsers, pendingPosts, hotUnanswered,
+    ] = await Promise.all([
+      this.prisma.user.count({ where: { createdAt: { gte: prevSince, lt: since } } }),
+      this.prisma.post.count({ where: { createdAt: { gte: prevSince, lt: since }, status: { not: 'DELETED' } } }),
+      this.prisma.answer.count({ where: { createdAt: { gte: prevSince, lt: since } } }),
+      this.prisma.session.count({ where: { createdAt: { gte: prevSince, lt: since } } }),
+      this.prisma.postView.count({ where: { createdAt: { gte: since } } }),
+      this.prisma.user.count({ where: { deletedAt: null, createdAt: { gte: since } } }),
+      this.prisma.user.count({ where: { deletedAt: null, isVerified: true, createdAt: { gte: since } } }),
+      this.prisma.$queryRaw<{ c: number }[]>(Prisma.sql`
+        SELECT count(*)::int AS c FROM "User" u
+        WHERE u."createdAt" >= ${since} AND u."deletedAt" IS NULL
+          AND (EXISTS (SELECT 1 FROM "Post" p WHERE p."authorId" = u.id AND p."deletedAt" IS NULL)
+            OR EXISTS (SELECT 1 FROM "Answer" a WHERE a."authorId" = u.id AND a."deletedAt" IS NULL))`),
+      this.prisma.$queryRaw<{ c: number }[]>(Prisma.sql`
+        SELECT count(DISTINCT s."userId")::int AS c FROM "Session" s
+        JOIN "User" u ON u.id = s."userId"
+        WHERE u."createdAt" >= ${since} AND u."deletedAt" IS NULL AND s."createdAt" > u."createdAt" + interval '1 day'`),
+      this.prisma.$queryRaw<{ d: number; h: number; c: number }[]>(Prisma.sql`
+        SELECT extract(dow from t)::int AS d, extract(hour from t)::int AS h, count(*)::int AS c FROM (
+          SELECT ("createdAt" AT TIME ZONE 'UTC') AT TIME ZONE 'Asia/Dubai' AS t FROM "Post" WHERE "createdAt" >= ${since}
+          UNION ALL
+          SELECT ("createdAt" AT TIME ZONE 'UTC') AT TIME ZONE 'Asia/Dubai' AS t FROM "Answer" WHERE "createdAt" >= ${since}
+        ) x GROUP BY 1, 2`),
+      this.prisma.$queryRaw<{ d: string; l: string; c: number }[]>(Prisma.sql`
+        SELECT to_char("createdAt", 'YYYY-MM-DD') AS d, "language"::text AS l, count(*)::int AS c
+        FROM "Post" WHERE "createdAt" >= ${since} AND "deletedAt" IS NULL GROUP BY 1, 2`),
+      this.prisma.$queryRaw<{ id: string; username: string; displayName: string; c: number }[]>(Prisma.sql`
+        SELECT u.id, u.username, u."displayName", count(*)::int AS c FROM (
+          SELECT "authorId" FROM "Post" WHERE "createdAt" >= ${since} AND "deletedAt" IS NULL AND "isAnonymous" = false
+          UNION ALL
+          SELECT "authorId" FROM "Answer" WHERE "createdAt" >= ${since} AND "deletedAt" IS NULL
+        ) x JOIN "User" u ON u.id = x."authorId" WHERE u."deletedAt" IS NULL
+        GROUP BY u.id ORDER BY c DESC LIMIT 5`),
+      this.prisma.$queryRaw<{ slug: string; name: string; joined: number; members: number }[]>(Prisma.sql`
+        SELECT c.slug, c.name, count(*)::int AS joined, c."memberCount" AS members
+        FROM "CommunityMember" m JOIN "Community" c ON c.id = m."communityId"
+        WHERE m."joinedAt" >= ${since} AND c."deletedAt" IS NULL
+        GROUP BY c.id ORDER BY joined DESC LIMIT 5`),
+      this.getHealthLite(),
+      this.prisma.report.count({ where: { status: 'PENDING', assignedToId: null } }),
+      this.prisma.report.findFirst({ where: { status: 'PENDING' }, orderBy: { createdAt: 'asc' }, select: { id: true, createdAt: true, reason: true } }),
+      this.prisma.user.count({ where: { deletedAt: null, isApproved: false } }),
+      this.prisma.post.count({ where: { status: 'PENDING_REVIEW', deletedAt: null } }),
+      this.prisma.post.count({ where: { type: 'QUESTION', status: 'PUBLISHED', deletedAt: null, answers: { none: {} }, viewCount: { gte: 20 } } }),
+    ]);
+
+    // Language split per day, one stacked point per date of the series.
+    const langByDay = new Map<string, Record<string, number>>();
+    for (const r of langRows) {
+      const row = langByDay.get(r.d) ?? {};
+      row[r.l] = num(r.c);
+      langByDay.set(r.d, row);
+    }
+    const languages = ts.days.map((d) => ({
+      date: d.date,
+      MALAYALAM: langByDay.get(d.date)?.MALAYALAM ?? 0,
+      ENGLISH: langByDay.get(d.date)?.ENGLISH ?? 0,
+      MANGLISH: langByDay.get(d.date)?.MANGLISH ?? 0,
+      MIXED: langByDay.get(d.date)?.MIXED ?? 0,
+    }));
+
+    // dow 0 = Sunday, in Gulf time (UTC+4).
+    const heatmap: number[][] = Array.from({ length: 7 }, () => Array(24).fill(0));
+    for (const r of heatRows) if (r.d >= 0 && r.d < 7 && r.h >= 0 && r.h < 24) heatmap[r.d][r.h] = num(r.c);
+
+    const attention: { key: string; label: string; count: number; href: string; tone: 'rose' | 'gold' | 'sky' }[] = [
+      { key: 'unassigned', label: 'Pending reports nobody has taken', count: unassigned, href: '/admin/moderation', tone: 'rose' },
+      { key: 'approvals', label: 'Members and posts waiting for approval', count: pendingUsers + pendingPosts, href: '/admin/pending', tone: 'gold' },
+      { key: 'unanswered', label: 'Popular questions with no answer yet', count: hotUnanswered, href: '/admin/seo', tone: 'sky' },
+    ];
+
+    return {
+      days: n,
+      series: ts.days,
+      previous: { users: prevUsers, posts: prevPosts, answers: prevAnswers, logins: prevLogins },
+      funnel: [
+        { stage: 'Question views', value: views },
+        { stage: 'Sign-ups', value: signups },
+        { stage: 'Verified', value: verified },
+        { stage: 'Posted or answered', value: num(contributedRows[0]?.c) },
+        { stage: 'Came back after a day', value: num(returnedRows[0]?.c) },
+      ],
+      health: {
+        answeredRate: ext.answeredRate30d,
+        reportResolutionRate: ext.reports30d ? Math.round((ext.resolved30d / ext.reports30d) * 100) : null,
+        avgResolutionHours: ext.avgResolutionHours,
+        unansweredQuestions: ext.unansweredQuestions30d,
+        questions: ext.questions30d,
+      },
+      heatmap,
+      languages,
+      contributors: contributorRows.map((r) => ({ id: r.id, username: r.username, displayName: r.displayName, count: num(r.c) })),
+      risingCommunities: communityRows.map((r) => ({ slug: r.slug, name: r.name, joined: num(r.joined), members: num(r.members) })),
+      system: health,
+      attention,
+      oldestPendingReport: oldestReport,
+    };
+  }
+
+  // Cheap status strip: database, Redis and queue backlog only.
+  private async getHealthLite() {
+    const [db, redis, queues] = await Promise.all([
+      this.timed(() => this.prisma.$queryRaw`SELECT 1`),
+      this.timed(() => this.redis.ping()),
+      this.timed(() => this.getQueueStats(), 3000),
+    ]);
+    let waiting = 0;
+    let failed = 0;
+    for (const c of Object.values(queues.value ?? {}) as { waiting?: number; failed?: number }[]) {
+      waiting += c.waiting ?? 0;
+      failed += c.failed ?? 0;
+    }
+    return {
+      database: { ok: db.ok, latencyMs: db.latencyMs },
+      redis: { ok: redis.ok, latencyMs: redis.latencyMs },
+      queues: { ok: queues.ok, waiting, failed },
+    };
+  }
+
   // ---------- users ----------
 
   async getUsers(opts: { q?: string; role?: UserRole; page?: number; limit?: number; pending?: boolean }) {
