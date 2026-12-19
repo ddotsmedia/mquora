@@ -1,11 +1,11 @@
 import { Processor, Process } from '@nestjs/bull';
 import { Job } from 'bull';
-import { PrismaClient } from '@prisma/client';
 import { AiGatewayService } from '../../../../packages/ai/src/index';
+import { sharedPrisma } from '../shared/prisma';
 
 @Processor('answer-quality')
 export class QualityProcessor {
-  private prisma = new PrismaClient();
+  private prisma = sharedPrisma;
   private aiGateway = new AiGatewayService();
 
   @Process({ concurrency: 2 })

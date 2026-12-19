@@ -1,5 +1,5 @@
 import { Injectable, BadRequestException, ForbiddenException, NotFoundException } from '@nestjs/common';
-import { PrismaClient } from '@prisma/client';
+import { sharedPrisma } from '../shared/prisma';
 
 const AUTHOR = { select: { id: true, username: true, displayName: true } } as const;
 const LIVE = { status: 'PUBLISHED' as const, deletedAt: null };
@@ -12,7 +12,7 @@ export interface CreateCommentInput { body: string; postId?: string; answerId?: 
 
 @Injectable()
 export class CommentsService {
-  private prisma = new PrismaClient();
+  private prisma = sharedPrisma;
 
   async create(dto: CreateCommentInput, authorId: string) {
     const body = dto.body.trim();

@@ -1,10 +1,11 @@
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
-import { ContentStatus, ModerationAction, Prisma, PrismaClient, ReportStatus, UserRole } from '@prisma/client';
+import { ContentStatus, ModerationAction, Prisma, ReportStatus, UserRole } from '@prisma/client';
 import { InjectQueue } from '@nestjs/bull';
 import { Queue } from 'bull';
 import Redis from 'ioredis';
 import { isBanned } from '../shared/ban';
 import { REFERRAL_CAP, REFERRAL_REPUTATION } from '../shared/referrals';
+import { sharedPrisma } from '../shared/prisma';
 const STAFF_ROLES = ['ADMIN', 'COMMUNITY_MODERATOR'] as const;
 
 export interface Actor {
@@ -16,7 +17,7 @@ const DAY = 86_400_000;
 
 @Injectable()
 export class AdminService {
-  private prisma = new PrismaClient();
+  private prisma = sharedPrisma;
   private redis = new Redis(process.env.REDIS_URL || 'redis://localhost:6379');
 
   constructor(

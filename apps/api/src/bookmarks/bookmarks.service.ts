@@ -1,9 +1,9 @@
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
-import { PrismaClient } from '@prisma/client';
+import { sharedPrisma } from '../shared/prisma';
 
 @Injectable()
 export class BookmarksService {
-  private prisma = new PrismaClient();
+  private prisma = sharedPrisma;
 
   async upsert(userId: string, postId: string) {
     const result = await this.prisma.bookmark.upsert({

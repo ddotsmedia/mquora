@@ -1,5 +1,5 @@
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
-import { PrismaClient } from '@prisma/client';
+import { sharedPrisma } from '../shared/prisma';
 
 const POST_CARD = {
   id: true, seoSlug: true, title: true, body: true, language: true, voteScore: true,
@@ -13,7 +13,7 @@ const clamp = (n: number | undefined, d: number) => Math.min(Math.max(Number(n) 
 
 @Injectable()
 export class SocialService {
-  private prisma = new PrismaClient();
+  private prisma = sharedPrisma;
 
   private async interests(userId: string) {
     const [members, tags, people] = await Promise.all([

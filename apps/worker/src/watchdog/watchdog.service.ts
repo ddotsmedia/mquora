@@ -1,7 +1,7 @@
 import { Injectable, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { InjectQueue } from '@nestjs/bull';
-import { PrismaClient } from '@prisma/client';
 import { Queue } from 'bull';
+import { sharedPrisma } from '../shared/prisma';
 
 // Runs inside the worker, so it keeps working when the API process is hung.
 // Writes ALERT notifications that appear in the admin notifications page.
@@ -23,7 +23,7 @@ async function probe(url: string): Promise<boolean> {
 
 @Injectable()
 export class WatchdogService implements OnModuleInit, OnModuleDestroy {
-  private prisma = new PrismaClient();
+  private prisma = sharedPrisma;
   private timers: NodeJS.Timeout[] = [];
   private consecutiveFailures = 0;
   private isDown = false;

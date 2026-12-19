@@ -1,9 +1,9 @@
 import { Injectable, NotFoundException, BadRequestException, UnauthorizedException } from '@nestjs/common';
 import * as argon2 from 'argon2';
-import { PrismaClient } from '@prisma/client';
 import { UpdateMeDto } from './users.dto';
 import { newReferralCode, REFERRAL_CAP, REFERRAL_REPUTATION } from '../shared/referrals';
 import { effectiveStreak } from '../shared/streaks';
+import { sharedPrisma } from '../shared/prisma';
 
 const POST_CARD = {
   id: true, seoSlug: true, title: true, language: true, voteScore: true,
@@ -20,7 +20,7 @@ function startOfDubaiMonth(): Date {
 
 @Injectable()
 export class UsersService {
-  private prisma = new PrismaClient();
+  private prisma = sharedPrisma;
 
   // Public profile. Deleted or banned-forever users are hidden.
   async publicProfile(username: string) {

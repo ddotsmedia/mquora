@@ -1,17 +1,18 @@
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectQueue } from '@nestjs/bull';
 import { Queue } from 'bull';
-import { Prisma, PrismaClient } from '@prisma/client';
+import { Prisma } from '@prisma/client';
 import { LanguageService } from '../shared/language.service';
 import { transliterate } from '../lib/transliterate';
 import { romanize } from '../lib/romanize';
 import slug from 'slug';
 import { customAlphabet } from 'nanoid';
 import { recordActivity } from '../shared/streaks';
+import { sharedPrisma } from '../shared/prisma';
 
 @Injectable()
 export class PostsService {
-  private prisma = new PrismaClient();
+  private prisma = sharedPrisma;
   private nanoid = customAlphabet('0123456789abcdefghijklmnopqrstuvwxyz', 10);
 
   constructor(
