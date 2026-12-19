@@ -28,6 +28,7 @@ import {
   UserCheck,
   ShieldAlert,
   ShieldCheck,
+  UserCog,
 } from 'lucide-react';
 
 export const sections = [
@@ -57,6 +58,7 @@ export const sections = [
       { href: '/admin/users', label: 'Users', icon: Users },
       { href: '/admin/team', label: 'Staff team', icon: ShieldCheck },
       { href: '/admin/security', label: 'Security', icon: ShieldCheck },
+      { href: '/admin/account', label: 'My account', icon: UserCog },
       { href: '/admin/communities', label: 'Communities', icon: Building2 },
       { href: '/admin/announcements', label: 'Announcements', icon: Megaphone },
       { href: '/admin/badges', label: 'Badges', icon: Award },

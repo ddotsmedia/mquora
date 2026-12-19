@@ -604,6 +604,22 @@ export class AdminService {
     }));
   }
 
+  // The caller's own recent security events (sign-ins, failures, 2FA changes).
+  async getMyActivity(actor: Actor) {
+    const rows = await this.prisma.auditLog.findMany({
+      where: {
+        OR: [
+          { actorId: actor.id, action: { in: ['STAFF_LOGIN', 'LOGIN_FAILED', 'TWO_FACTOR_ENABLED', 'TWO_FACTOR_DISABLED', 'BACKUP_CODES_REGENERATED', 'SIGNED_OUT_EVERYWHERE'] } },
+          { targetId: actor.id, action: { in: ['TWO_FACTOR_RESET', 'SESSIONS_REVOKED'] } },
+        ],
+      },
+      orderBy: { createdAt: 'desc' },
+      take: 15,
+      select: { id: true, action: true, createdAt: true, metadata: true },
+    });
+    return rows.map((r) => ({ id: r.id, action: r.action, at: r.createdAt, metadata: r.metadata }));
+  }
+
   // Two-factor status of every staff member, plus recent security events (admins only).
   async getSecurityOverview(actor: Actor) {
     this.requireAdmin(actor);
