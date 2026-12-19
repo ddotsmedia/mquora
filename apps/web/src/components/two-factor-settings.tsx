@@ -4,6 +4,8 @@ import { useCallback, useEffect, useState } from 'react';
 import { useSession } from 'next-auth/react';
 import { toast } from 'sonner';
 import { apiFetch, ApiError } from '@/lib/api';
+import { signOut } from 'next-auth/react';
+import { QrCode } from '@/components/qr-code';
 
 type Setup = { secret: string; otpauthUrl: string };
 
@@ -16,6 +18,8 @@ export function TwoFactorSettings() {
   const { data: session } = useSession();
   const token = session?.user?.accessToken;
   const [enabled, setEnabled] = useState<boolean | null>(null);
+  const [required, setRequired] = useState(false);
+  const [backupLeft, setBackupLeft] = useState(0);
   const [setup, setSetup] = useState<Setup | null>(null);
   const [code, setCode] = useState('');
   const [password, setPassword] = useState('');
@@ -26,8 +30,10 @@ export function TwoFactorSettings() {
 
   const load = useCallback(async () => {
     if (!token) return;
-    const s = await apiFetch<{ enabled: boolean }>('/api/v1/auth/2fa/status', { headers: { Authorization: `Bearer ${token}` } });
+    const s = await apiFetch<{ enabled: boolean; required: boolean; backupRemaining: number }>('/api/v1/auth/2fa/status', { headers: { Authorization: `Bearer ${token}` } });
     setEnabled(s.enabled);
+    setRequired(s.required);
+    setBackupLeft(s.backupRemaining);
   }, [token]);
 
   useEffect(() => {
@@ -63,6 +69,8 @@ export function TwoFactorSettings() {
       setCode('');
       setEnabled(true);
       setBackupCodes(r.backupCodes);
+      setBackupLeft(r.backupCodes.length);
+      setRequired(false);
       toast.success('Two-factor sign-in is on');
     });
 
@@ -76,6 +84,27 @@ export function TwoFactorSettings() {
       toast.success('Two-factor sign-in is off');
     });
 
+  const regenerate = () =>
+    run(async () => {
+      const r = await apiFetch<{ backupCodes: string[] }>('/api/v1/auth/2fa/backup-codes', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ password, code }),
+      });
+      setBackupCodes(r.backupCodes);
+      setBackupLeft(r.backupCodes.length);
+      setPassword('');
+      setCode('');
+      toast.success('New backup codes created. The old ones no longer work.');
+    });
+
+  const signOutEverywhere = () =>
+    run(async () => {
+      if (!window.confirm('Sign out of every device, including this one?')) return;
+      await apiFetch('/api/v1/auth/sessions/revoke-all', { method: 'POST', headers });
+      await signOut({ callbackUrl: '/login' });
+    });
+
   if (enabled === null) return <p className="text-sm text-[var(--text-muted)]">Loading…</p>;
 
   return (
@@ -87,6 +116,12 @@ export function TwoFactorSettings() {
           Google sign-in is not affected.
         </p>
       </div>
+
+      {required && !enabled && (
+        <div className="rounded-lg border border-red-500/40 bg-red-500/10 p-4 text-sm text-[var(--text)]">
+          Two-factor sign-in is required for staff. Set it up below to keep using the admin console.
+        </div>
+      )}
 
       {backupCodes && (
         <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 p-4">
@@ -107,7 +142,8 @@ export function TwoFactorSettings() {
         <div className="space-y-4">
           <div>
             <p className="text-sm font-medium text-[var(--text)]">1. Add this account to your authenticator app</p>
-            <p className="mt-1 text-sm text-[var(--text-secondary)]">Enter this key, or open the link on your phone.</p>
+            <p className="mt-1 text-sm text-[var(--text-secondary)]">Scan this code with your authenticator app, or enter the key by hand.</p>
+            <div className="mt-3"><QrCode value={setup.otpauthUrl} /></div>
             <p className="mt-2 break-all rounded-lg bg-[var(--surface-2)] p-3 font-mono text-sm text-[var(--text)]">{setup.secret}</p>
             <a href={setup.otpauthUrl} className="mt-2 inline-block text-sm text-[var(--primary)] hover:underline">Open in authenticator app</a>
           </div>
@@ -134,9 +170,23 @@ export function TwoFactorSettings() {
           <p className="text-sm text-[var(--text-secondary)]">To turn it off, confirm your password and a current code.</p>
           <input className={input} type="password" autoComplete="current-password" placeholder="Password" value={password} onChange={(e) => setPassword(e.target.value)} />
           <input className={input} inputMode="numeric" autoComplete="one-time-code" placeholder="Authenticator or backup code" value={code} onChange={(e) => setCode(e.target.value)} />
-          <button className={btn} disabled={busy || !password || !code}>Turn off</button>
+          <div className="flex flex-wrap gap-2">
+            <button className={btn} disabled={busy || !password || !code}>Turn off</button>
+            <button type="button" className={btn} disabled={busy || !password || code.trim().length !== 6} onClick={regenerate}>
+              New backup codes
+            </button>
+          </div>
+          <p className="text-xs text-[var(--text-muted)]">
+            {backupLeft} backup code{backupLeft === 1 ? '' : 's'} left. Making new codes needs your password and the 6-digit code from your app.
+          </p>
         </form>
       )}
+
+      <div className="border-t border-[var(--border)] pt-4">
+        <p className="text-sm font-medium text-[var(--text)]">Lost a phone or used a shared computer?</p>
+        <p className="mt-1 text-sm text-[var(--text-secondary)]">This signs you out everywhere. You will need to sign in again here.</p>
+        <button className={`${btn} mt-3`} disabled={busy} onClick={signOutEverywhere}>Sign out everywhere</button>
+      </div>
     </section>
   );
 }

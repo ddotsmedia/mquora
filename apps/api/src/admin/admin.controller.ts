@@ -172,6 +172,21 @@ export class AdminController {
     return this.admin.exportUsersCsv(this.actor(req));
   }
 
+  @Get('security')
+  getSecurity(@Req() req: { user: Actor }) {
+    return this.admin.getSecurityOverview(this.actor(req));
+  }
+
+  @Post('users/:id/reset-2fa')
+  resetTwoFactor(@Param('id') id: string, @Req() req: { user: Actor }) {
+    return this.admin.resetTwoFactor(this.actor(req), id);
+  }
+
+  @Post('users/:id/revoke-sessions')
+  revokeSessions(@Param('id') id: string, @Req() req: { user: Actor }) {
+    return this.admin.revokeUserSessions(this.actor(req), id);
+  }
+
   @Get('team')
   getTeam(@Req() req: { user: Actor }) {
     return this.admin.getTeam(this.actor(req));
