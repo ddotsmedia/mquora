@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { PrismaClient } from '@prisma/client';
+import { sharedPrisma } from '../shared/prisma';
 
 interface BadgeRule {
   id: string;
@@ -12,7 +13,7 @@ interface BadgeRule {
 
 @Injectable()
 export class BadgesService {
-  private prisma = new PrismaClient();
+  private prisma = sharedPrisma;
 
   private BADGE_RULES: BadgeRule[] = [
     {

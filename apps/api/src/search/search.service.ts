@@ -1,12 +1,12 @@
 import { Injectable } from '@nestjs/common';
-import { PrismaClient } from '@prisma/client';
 import { EmbeddingService } from '../../../../packages/ai/src/index';
 import { Redis } from 'ioredis';
 import { expandQuery } from './manglish';
+import { sharedPrisma } from '../shared/prisma';
 
 @Injectable()
 export class SearchService {
-  private prisma = new PrismaClient();
+  private prisma = sharedPrisma;
   private embedding = new EmbeddingService();
   private redis = new Redis(process.env.REDIS_URL || 'redis://localhost:6379');
 

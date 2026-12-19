@@ -1,7 +1,7 @@
 import { Controller, Get } from '@nestjs/common';
-import { PrismaClient } from '@prisma/client';
 import Redis from 'ioredis';
 import axios from 'axios';
+import { sharedPrisma } from '../shared/prisma';
 
 interface HealthResponse {
   status: 'ok' | 'degraded';
@@ -16,7 +16,7 @@ interface HealthResponse {
 
 @Controller('health')
 export class HealthController {
-  private prisma = new PrismaClient();
+  private prisma = sharedPrisma;
   private redis = new Redis({
     host: process.env.REDIS_HOST || 'localhost',
     port: parseInt(process.env.REDIS_PORT || '6379'),

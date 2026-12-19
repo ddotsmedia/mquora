@@ -1,14 +1,14 @@
 import { Injectable, BadRequestException, InternalServerErrorException } from '@nestjs/common';
-import { PrismaClient } from '@prisma/client';
 import { SubscribePushDto, UnsubscribePushDto, SendTestNotificationDto, PushNotificationPayload } from './notifications.dto';
 import * as webpush from 'web-push';
+import { sharedPrisma } from '../shared/prisma';
 
 const NOTIF_TYPES = ['VOTE', 'ANSWER', 'COMMENT', 'FOLLOW', 'MENTION', 'MODERATION', 'SYSTEM', 'SEARCH'];
 const LOCKED_TYPES = ['MODERATION', 'SYSTEM'];
 
 @Injectable()
 export class NotificationsService {
-  private prisma = new PrismaClient();
+  private prisma = sharedPrisma;
 
   constructor() {
     if (process.env.VAPID_PUBLIC_KEY && process.env.VAPID_PRIVATE_KEY) {

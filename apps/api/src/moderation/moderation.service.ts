@@ -1,10 +1,11 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
-import { PrismaClient, ModerationAction, ReportStatus } from '@prisma/client';
+import { ModerationAction, ReportStatus } from '@prisma/client';
 import { NotificationsService } from '../notifications/notifications.service';
+import { sharedPrisma } from '../shared/prisma';
 
 @Injectable()
 export class ModerationService {
-  private prisma = new PrismaClient();
+  private prisma = sharedPrisma;
 
   constructor(private notificationsService: NotificationsService) {}
 

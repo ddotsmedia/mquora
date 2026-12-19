@@ -1,9 +1,9 @@
 import { Injectable } from '@nestjs/common';
-import { PrismaClient } from '@prisma/client';
+import { sharedPrisma } from '../shared/prisma';
 
 @Injectable()
 export class DuplicateService {
-  private prisma = new PrismaClient();
+  private prisma = sharedPrisma;
 
   async findDuplicates(postId: string) {
     const results = await this.prisma.$queryRaw`

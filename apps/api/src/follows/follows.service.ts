@@ -1,9 +1,9 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
-import { PrismaClient } from '@prisma/client';
+import { sharedPrisma } from '../shared/prisma';
 
 @Injectable()
 export class FollowsService {
-  private prisma = new PrismaClient();
+  private prisma = sharedPrisma;
 
   async follow(followerId: string, followingId: string) {
     if (!followingId) throw new BadRequestException('followingId is required');

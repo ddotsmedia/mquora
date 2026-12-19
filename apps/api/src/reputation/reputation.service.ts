@@ -1,10 +1,11 @@
 import { Injectable } from '@nestjs/common';
-import { PrismaClient, ReputationEventType } from '@prisma/client';
+import { ReputationEventType } from '@prisma/client';
 import { BadgesService } from './badges.service';
+import { sharedPrisma } from '../shared/prisma';
 
 @Injectable()
 export class ReputationService {
-  private prisma = new PrismaClient();
+  private prisma = sharedPrisma;
 
   constructor(private badgesService: BadgesService) {}
 

@@ -1,13 +1,13 @@
 import { BadRequestException, Injectable, NotFoundException, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
-import { PrismaClient } from '@prisma/client';
 import { NotificationsService } from '../notifications/notifications.service';
+import { sharedPrisma } from '../shared/prisma';
 
 const MAX_SAVED = 10;
 const CHECK_EVERY_MS = 15 * 60_000;
 
 @Injectable()
 export class SavedSearchesService implements OnModuleInit, OnModuleDestroy {
-  private prisma = new PrismaClient();
+  private prisma = sharedPrisma;
   private timer?: NodeJS.Timeout;
   private running = false;
 

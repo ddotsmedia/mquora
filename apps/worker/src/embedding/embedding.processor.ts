@@ -1,11 +1,11 @@
 import { Processor, Process } from '@nestjs/bull';
 import { Job } from 'bull';
-import { PrismaClient } from '@prisma/client';
 import { EmbeddingService } from '../../../../packages/ai/src/index';
+import { sharedPrisma } from '../shared/prisma';
 
 @Processor('generate-embedding')
 export class EmbeddingProcessor {
-  private prisma = new PrismaClient();
+  private prisma = sharedPrisma;
   private embedding = new EmbeddingService();
 
   @Process({ concurrency: 5 })

@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
-import { PrismaClient } from '@prisma/client';
 import { AiGatewayService } from '../../../../packages/ai/src/index';
 import { SpamService } from '../shared/spam.service';
+import { sharedPrisma } from '../shared/prisma';
 
 export interface AiModerationResult {
   action: 'ALLOW' | 'FLAG' | 'BLOCK';
@@ -12,7 +12,7 @@ export interface AiModerationResult {
 
 @Injectable()
 export class AiModerationService {
-  private prisma = new PrismaClient();
+  private prisma = sharedPrisma;
   private aiGateway = new AiGatewayService();
 
   constructor(private spamService: SpamService) {}

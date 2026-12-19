@@ -1,6 +1,6 @@
 import { Injectable, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
-import { PrismaClient } from '@prisma/client';
 import { mailConfigured, sendMail } from '../shared/mailer';
+import { sharedPrisma } from '../shared/prisma';
 
 // Admin alerts and the daily digest. Checks run in-process every 10 minutes; each alert is
 // stored as an AdminNotification and deduplicated by title within a time window.
@@ -17,7 +17,7 @@ const SPIKE_MIN_REPORTS = 5;
 
 @Injectable()
 export class AdminAlertsService implements OnModuleInit, OnModuleDestroy {
-  private prisma = new PrismaClient();
+  private prisma = sharedPrisma;
   private timer?: NodeJS.Timeout;
   private running = false;
 

@@ -1,6 +1,7 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
-import { PrismaClient, VoteType, ReputationEventType } from '@prisma/client';
+import { VoteType, ReputationEventType } from '@prisma/client';
 import { recordActivity } from '../shared/streaks';
+import { sharedPrisma } from '../shared/prisma';
 
 type Target = 'POST' | 'ANSWER' | 'COMMENT';
 
@@ -13,7 +14,7 @@ const REP: Record<Target, { UP: [ReputationEventType, number]; DOWN: [Reputation
 
 @Injectable()
 export class VotesService {
-  private prisma = new PrismaClient();
+  private prisma = sharedPrisma;
 
   private async ownerOf(targetId: string, targetType: string): Promise<string> {
     const where = { where: { id: targetId, deletedAt: null }, select: { authorId: true } };

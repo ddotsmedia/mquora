@@ -1,9 +1,9 @@
 import { Injectable, BadRequestException, NotFoundException } from '@nestjs/common';
-import { PrismaClient } from '@prisma/client';
+import { sharedPrisma } from '../shared/prisma';
 
 @Injectable()
 export class SubscriptionsService {
-  private prisma = new PrismaClient();
+  private prisma = sharedPrisma;
 
   async subscribe(userId: string, postId: string) {
     if (!postId) throw new BadRequestException('postId is required');

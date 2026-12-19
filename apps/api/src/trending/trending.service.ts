@@ -1,5 +1,5 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
-import { PrismaClient } from '@prisma/client';
+import { sharedPrisma } from '../shared/prisma';
 
 const DAY = 86_400_000;
 const POST_CARD = {
@@ -15,7 +15,7 @@ const clamp = (n: number | undefined, def: number) => Math.min(Math.max(Number(n
 // Deterministic discovery (plan §10 phase 1): engagement + freshness, no personal data.
 @Injectable()
 export class TrendingService {
-  private prisma = new PrismaClient();
+  private prisma = sharedPrisma;
 
   async tags(limit?: number) {
     const rows = await this.prisma.tag.findMany({

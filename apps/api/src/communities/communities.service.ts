@@ -1,13 +1,13 @@
 import { Injectable, BadRequestException, ForbiddenException, NotFoundException } from '@nestjs/common';
-import { PrismaClient } from '@prisma/client';
 import { randomBytes } from 'crypto';
 import slug from 'slug';
+import { sharedPrisma } from '../shared/prisma';
 
 const INVITE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
 @Injectable()
 export class CommunitiesService {
-  private prisma = new PrismaClient();
+  private prisma = sharedPrisma;
 
   async create(dto: Record<string, unknown>, userId: string) {
     const { name, description, isPublic } = dto;

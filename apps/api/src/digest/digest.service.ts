@@ -2,9 +2,9 @@ import { Injectable, OnModuleInit } from '@nestjs/common';
 import { InjectQueue, Process, Processor } from '@nestjs/bull';
 import { Queue } from 'bull';
 import { createHmac, timingSafeEqual } from 'crypto';
-import { PrismaClient } from '@prisma/client';
 import { mailConfigured, sendMail } from '../shared/mailer';
 import { getJwtSecret } from '../shared/jwt-secret';
+import { sharedPrisma } from '../shared/prisma';
 
 const SITE = process.env.PUBLIC_SITE_URL || 'https://askvyo.com';
 const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
@@ -23,7 +23,7 @@ export function verifyDigestToken(userId: string, token: string): boolean {
 @Processor('digest')
 @Injectable()
 export class DigestService implements OnModuleInit {
-  private prisma = new PrismaClient();
+  private prisma = sharedPrisma;
 
   constructor(@InjectQueue('digest') private queue: Queue) {}
 

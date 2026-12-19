@@ -2,14 +2,14 @@ import { Injectable, BadRequestException, ForbiddenException, NotFoundException 
 import { CreateAnswerDto } from './dto/create-answer.dto';
 import { InjectQueue } from '@nestjs/bull';
 import { Queue } from 'bull';
-import { PrismaClient } from '@prisma/client';
 import { LanguageService } from '../shared/language.service';
 import axios from 'axios';
 import { recordActivity } from '../shared/streaks';
+import { sharedPrisma } from '../shared/prisma';
 
 @Injectable()
 export class AnswersService {
-  private prisma = new PrismaClient();
+  private prisma = sharedPrisma;
 
   constructor(
     private languageService: LanguageService,

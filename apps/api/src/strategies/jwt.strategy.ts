@@ -1,13 +1,13 @@
 import { Injectable } from '@nestjs/common';
 import { PassportStrategy } from '@nestjs/passport';
 import { ExtractJwt, Strategy } from 'passport-jwt';
-import { PrismaClient } from '@prisma/client';
 import { getJwtSecret } from '../shared/jwt-secret';
 import { isBanned } from '../shared/ban';
+import { sharedPrisma } from '../shared/prisma';
 
 @Injectable()
 export class JwtStrategy extends PassportStrategy(Strategy) {
-  private prisma = new PrismaClient();
+  private prisma = sharedPrisma;
 
   constructor() {
     super({

@@ -1,12 +1,12 @@
 import { Controller, Get, UseGuards } from '@nestjs/common';
-import { PrismaClient } from '@prisma/client';
 import { MetricsService } from './metrics.service';
 import { AdminGuard } from '../guards/admin.guard';
 import { JwtAuthGuard } from '../guards/jwt-auth.guard';
+import { sharedPrisma } from '../shared/prisma';
 
 @Controller('metrics')
 export class MetricsController {
-  private prisma = new PrismaClient();
+  private prisma = sharedPrisma;
 
   constructor(private metricsService: MetricsService) {}
 

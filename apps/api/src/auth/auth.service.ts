@@ -1,6 +1,5 @@
 import { Injectable, BadRequestException, ForbiddenException, ServiceUnavailableException, UnauthorizedException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
-import { PrismaClient } from '@prisma/client';
 import * as argon2 from 'argon2';
 import { createHash, randomBytes } from 'crypto';
 import { RegisterDto } from '../dto/register.dto';
@@ -8,6 +7,7 @@ import { LoginDto } from '../dto/login.dto';
 import { isBanned } from '../shared/ban';
 import { decryptSecret, encryptSecret, matchTotp, newBackupCodes, newTotpSecret, normalizeBackupCode, otpauthUri } from './totp';
 import { sendMail } from '../shared/mailer';
+import { sharedPrisma } from '../shared/prisma';
 
 // Refresh tokens are 256-bit random values; a fast deterministic hash is enough to look them up.
 const hashToken = (raw: string) => createHash('sha256').update(raw).digest('hex');
@@ -19,7 +19,7 @@ const RESET_TTL_MS = 30 * 60 * 1000;
 
 @Injectable()
 export class AuthService {
-  private prisma = new PrismaClient();
+  private prisma = sharedPrisma;
 
   constructor(private jwtService: JwtService) {}
 
