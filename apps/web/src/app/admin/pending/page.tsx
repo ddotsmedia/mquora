@@ -2,7 +2,7 @@
 
 import { useEffect, useState, useCallback } from 'react';
 import { useSession } from 'next-auth/react';
-import { apiFetch } from '@/lib/api';
+import { ApiError, apiFetch } from '@/lib/api';
 import { CheckCircle, XCircle, User, FileText, Loader2, ExternalLink } from 'lucide-react';
 
 interface PendingUser {
@@ -30,28 +30,40 @@ export default function PendingPage() {
   const [userTotal, setUserTotal] = useState(0);
   const [postTotal, setPostTotal] = useState(0);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
-  const { data: session } = useSession();
+  const { data: session, status } = useSession();
   const token = session?.user?.accessToken;
 
   const load = useCallback(async () => {
-    if (!token) return;
+    // Wait until the session has resolved, then either load or show why we cannot.
+    if (status === 'loading') return;
+    if (!token) {
+      setError('Your admin session has expired. Sign out and sign in again.');
+      setLoading(false);
+      return;
+    }
     setLoading(true);
+    setError(null);
     try {
       const data = await apiFetch<{ users: PendingUser[]; posts: PendingPost[]; userTotal: number; postTotal: number }>(
         '/api/v1/admin/pending',
-        { headers: { Authorization: `Bearer ${token}` } },
+        { headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(15000) },
       );
       setUsers(data.users ?? []);
       setPosts(data.posts ?? []);
       setUserTotal(data.userTotal ?? 0);
       setPostTotal(data.postTotal ?? 0);
-    } catch {
-      // ignore
+    } catch (e) {
+      setError(
+        e instanceof ApiError && (e.status === 401 || e.status === 403)
+          ? 'Your admin session has expired. Sign out and sign in again.'
+          : 'The waiting list could not be loaded. Check your connection and try again.',
+      );
     } finally {
       setLoading(false);
     }
-  }, [token]);
+  }, [token, status]);
 
   useEffect(() => { load(); }, [load]);
 
@@ -88,6 +100,17 @@ export default function PendingPage() {
           New registrations and submitted questions/articles awaiting review.
         </p>
       </div>
+
+      {error && (
+        <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-red-300 bg-red-50 dark:bg-red-900/20 px-4 py-3 text-sm text-red-700 dark:text-red-300">
+          <span>{error}</span>
+          {token && (
+            <button onClick={() => load()} className="rounded-lg bg-red-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-red-700 transition-colors">
+              Retry
+            </button>
+          )}
+        </div>
+      )}
 
       {/* Pending Users */}
       <section>
