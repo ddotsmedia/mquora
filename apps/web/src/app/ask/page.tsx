@@ -13,6 +13,8 @@ interface Community {
   slug: string;
 }
 
+const DRAFT_KEY = 'askvyo:ask-draft';
+
 function AskPageInner() {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -36,10 +38,6 @@ function AskPageInner() {
   const [similarQuestions, setSimilarQuestions] = useState<Array<{id:string;seoSlug:string;title:string;answerCount:number}>>([]);
 
   useEffect(() => {
-    if (status === 'unauthenticated') {
-      router.push('/login');
-    }
-
     const fetchCommunities = async () => {
       try {
         const res = await apiFetch<{ data: Community[] }>('/api/v1/communities?limit=50');
@@ -53,7 +51,25 @@ function AskPageInner() {
     };
 
     fetchCommunities();
-  }, [status, router]);
+  }, []);
+
+  // Visitors can write a question first; the draft is kept in this browser until they sign in.
+  useEffect(() => {
+    try {
+      const d = JSON.parse(localStorage.getItem(DRAFT_KEY) || 'null') as { title?: string; body?: string } | null;
+      if (d?.title) setTitle(d.title);
+      if (d?.body) setBody(d.body);
+    } catch {
+      // no saved draft
+    }
+  }, []);
+  useEffect(() => {
+    try {
+      if (title || body) localStorage.setItem(DRAFT_KEY, JSON.stringify({ title, body }));
+    } catch {
+      // storage unavailable
+    }
+  }, [title, body]);
 
   // Sub-categories of the chosen category.
   useEffect(() => {
@@ -127,6 +143,10 @@ function AskPageInner() {
   }, [title]);
 
   const submit = async (status: 'PUBLISHED' | 'DRAFT') => {
+    if (!session?.user?.accessToken) {
+      router.push('/login?callbackUrl=%2Fask');
+      return;
+    }
     setLoading(true);
     setError('');
 
@@ -151,6 +171,7 @@ function AskPageInner() {
         }),
       });
 
+      try { localStorage.removeItem(DRAFT_KEY); } catch { /* ignore */ }
       if (status === 'DRAFT' || scheduleAt) {
         router.push('/drafts');
       } else if (res.seoSlug) {
@@ -192,15 +213,18 @@ function AskPageInner() {
     );
   }
 
-  if (status === 'unauthenticated') {
-    return null;
-  }
+  const visitor = status === 'unauthenticated';
 
   return (
     <div className="min-h-screen bg-background py-8 px-4 sm:px-6 lg:px-8">
       <div className="max-w-2xl mx-auto">
         <h1 className="text-3xl font-bold text-foreground mb-2">നിങ്ങളുടെ ചോദ്യം ചോദിക്കൂ</h1>
         <p className="text-muted-foreground mb-4">Share your question and get answers from the community</p>
+        {visitor && (
+          <p className="mb-4 rounded-lg border border-[var(--primary)]/30 bg-[var(--primary)]/5 px-4 py-3 text-sm text-[var(--text)]">
+            Write your question now. We keep it in this browser, and you sign in or create an account when you post it. New questions are checked by our team before they appear.
+          </p>
+        )}
         {requestedUser && (
           <div className="mb-4 rounded-lg border border-[var(--primary)]/30 bg-[var(--primary)]/5 px-4 py-3 text-sm">
             <span className="text-[var(--text-secondary)]">Asking <span className="font-semibold text-[var(--primary)]">@{requestedUser}</span> to answer your question</span>
@@ -369,7 +393,7 @@ function AskPageInner() {
               disabled={loading}
               className="flex-1 px-6 py-3 bg-[var(--primary)] hover:bg-[var(--primary-light)] disabled:opacity-50 text-white font-semibold rounded-lg transition-colors"
             >
-              {loading ? 'ചോദ്യം സൃഷ്ടിക്കുന്നത്...' : 'ചോദ്യം പോസ്റ്റ് ചെയ്യൂ'}
+              {loading ? 'ചോദ്യം സൃഷ്ടിക്കുന്നത്...' : visitor ? 'സൈൻ ഇൻ ചെയ്ത് പോസ്റ്റ് ചെയ്യൂ (Sign in to post)' : 'ചോദ്യം പോസ്റ്റ് ചെയ്യൂ'}
             </button>
             <button
               type="button"

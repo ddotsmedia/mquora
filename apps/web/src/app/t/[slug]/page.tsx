@@ -41,6 +41,16 @@ export default async function TagDetailPage({ params }: { params: Promise<{ slug
   const tag = await load(slug);
   if (!tag) notFound();
 
+  const unanswered = tag.posts.filter((p) => p.answerCount === 0).slice(0, 5);
+  const byAuthor = new Map<string, { name: string; username: string; count: number }>();
+  for (const p of tag.posts) {
+    if (!p.author?.username) continue;
+    const e = byAuthor.get(p.author.username) ?? { name: p.author.displayName, username: p.author.username, count: 0 };
+    e.count += 1;
+    byAuthor.set(p.author.username, e);
+  }
+  const contributors = [...byAuthor.values()].sort((a, b) => b.count - a.count).slice(0, 5);
+
   return (
     <div className="mx-auto max-w-3xl px-4 py-8">
       <DocumentLanguage lang={pageLang(tag.name)} />
@@ -92,6 +102,33 @@ export default async function TagDetailPage({ params }: { params: Promise<{ slug
           <Link href="/ask" className="rounded-full bg-[var(--primary)] px-4 py-1.5 text-sm font-medium text-white hover:opacity-90">Ask a question</Link>
         </div>
       </header>
+      {(unanswered.length > 0 || contributors.length > 1) && (
+        <div className="mb-6 grid gap-4 sm:grid-cols-2">
+          {unanswered.length > 0 && (
+            <section className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4">
+              <h2 className="mb-2 text-sm font-semibold text-[var(--text)]">Needs an answer</h2>
+              <ul className="space-y-1.5">
+                {unanswered.map((p) => (
+                  <li key={p.id}><Link href={`/q/${p.seoSlug}`} className="text-sm text-[var(--primary)] hover:underline">{p.title}</Link></li>
+                ))}
+              </ul>
+            </section>
+          )}
+          {contributors.length > 1 && (
+            <section className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4">
+              <h2 className="mb-2 text-sm font-semibold text-[var(--text)]">Active in #{tag.name}</h2>
+              <ul className="space-y-1.5">
+                {contributors.map((c) => (
+                  <li key={c.username} className="flex items-center justify-between gap-2 text-sm">
+                    <Link href={`/profile/${c.username}`} className="text-[var(--text)] hover:underline">{c.name}</Link>
+                    <span className="text-xs text-[var(--text-muted)]">{c.count} question{c.count === 1 ? '' : 's'}</span>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+        </div>
+      )}
       <div className="divide-y divide-[var(--border)] overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--surface)]">
         {tag.posts.length ? tag.posts.map((p) => <PostCard key={p.id} {...p} />) : <p className="p-8 text-center text-[var(--text-muted)]">No questions yet.</p>}
       </div>

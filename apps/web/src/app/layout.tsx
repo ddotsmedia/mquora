@@ -2,6 +2,7 @@ import { ReactNode } from "react";
 import { Metadata, Viewport } from "next";
 import { headers } from "next/headers";
 import { sansFont, malayalamFont } from "@/lib/fonts";
+import { InstallPrompt } from "@/components/install-prompt";
 import { Navbar } from "@/components/navbar";
 import { SiteFooter } from "@/components/site-footer";
 import { PublicOnly } from "@/components/public-only";
@@ -121,6 +122,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
           <main id="main-content" className="pb-[env(safe-area-inset-bottom,0px)] md:pb-0">{children}</main>
           <PublicOnly><SiteFooter className="pb-16 md:pb-0" /></PublicOnly>
           <PublicOnly><BottomNav /></PublicOnly>
+          <InstallPrompt />
           <Toaster richColors position="top-center" />
         </Providers>
       </body>
