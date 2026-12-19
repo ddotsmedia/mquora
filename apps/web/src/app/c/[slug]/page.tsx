@@ -19,6 +19,8 @@ interface Community {
   memberCount: number;
   postCount: number;
   createdAt: string;
+  parent?: { id: string; slug: string; name: string } | null;
+  children?: { id: string; slug: string; name: string; postCount: number }[];
 }
 
 interface Post {
@@ -115,9 +117,31 @@ export default async function CommunityPage({ params }: { params: Promise<{ slug
       <DocumentLanguage lang={pageLang(community.name, community.description)} />
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, "\\u003c") }} />
       <div className="border-b border-[var(--border)] p-6 bg-[var(--surface)]">
+        {community.parent && (
+          <p className="mb-1 text-sm">
+            <Link href={`/c/${community.parent.slug}`} className="text-[var(--primary)] hover:underline">
+              {community.parent.name}
+            </Link>
+            <span className="text-[var(--text-muted)]"> › Sub-category</span>
+          </p>
+        )}
         <h1 className="text-3xl font-bold text-[var(--text)]">{community.name}</h1>
         <h2 className="sr-only">Latest Malayalam questions and answers in {community.name}</h2>
         <p className="text-[var(--text-secondary)] mt-2">{community.description || 'No description'}</p>
+        {community.children && community.children.length > 0 && (
+          <nav aria-label="Sub-categories" className="mt-4 flex flex-wrap gap-2">
+            {community.children.map((c) => (
+              <Link
+                key={c.id}
+                href={`/c/${c.slug}`}
+                className="rounded-full border border-[var(--border)] bg-[var(--surface-2)] px-3 py-1 text-sm text-[var(--text-secondary)] hover:text-[var(--primary)] hover:border-[var(--primary)] transition-colors"
+              >
+                {c.name}
+                {c.postCount > 0 && <span className="ml-1 text-xs text-[var(--text-muted)]">{c.postCount}</span>}
+              </Link>
+            ))}
+          </nav>
+        )}
         <div className="flex gap-4 mt-4 text-sm">
           <span className="text-[var(--text-muted)]">{community.memberCount} members</span>
           <span className="text-[var(--text-muted)]">{community.postCount} posts</span>

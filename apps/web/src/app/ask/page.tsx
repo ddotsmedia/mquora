@@ -22,6 +22,11 @@ function AskPageInner() {
   const [title, setTitle] = useState('');
   const [body, setBody] = useState('');
   const [communityId, setCommunityId] = useState('');
+  const [subCategories, setSubCategories] = useState<Community[]>([]);
+  const [subCategoryId, setSubCategoryId] = useState('');
+  const [newSubName, setNewSubName] = useState('');
+  const [addingSub, setAddingSub] = useState(false);
+  const [subError, setSubError] = useState('');
   const [isAnonymous, setIsAnonymous] = useState(false);
   const [scheduleAt, setScheduleAt] = useState('');
   const [tags, setTags] = useState('');
@@ -49,6 +54,45 @@ function AskPageInner() {
 
     fetchCommunities();
   }, [status, router]);
+
+  // Sub-categories of the chosen category.
+  useEffect(() => {
+    setSubCategoryId('');
+    setSubCategories([]);
+    setSubError('');
+    if (!communityId) return;
+    let cancelled = false;
+    apiFetch<{ data: Community[] }>(`/api/v1/communities?parentId=${encodeURIComponent(communityId)}&limit=50`)
+      .then((res) => {
+        if (!cancelled) setSubCategories(res.data || []);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [communityId]);
+
+  // Adds a sub-category, or selects the existing one when the name is already there.
+  const addSubCategory = async () => {
+    const name = newSubName.trim();
+    if (!name || !communityId) return;
+    setAddingSub(true);
+    setSubError('');
+    try {
+      const created = await apiFetch<Community>('/api/v1/communities', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${session?.user?.accessToken}` },
+        body: JSON.stringify({ name, parentId: communityId }),
+      });
+      setSubCategories((prev) => (prev.some((c) => c.id === created.id) ? prev : [...prev, created]));
+      setSubCategoryId(created.id);
+      setNewSubName('');
+    } catch (err) {
+      setSubError(err instanceof Error ? err.message : 'Could not add the sub-category');
+    } finally {
+      setAddingSub(false);
+    }
+  };
 
   const detectLanguage = (text: string) => {
     if (!text) return 'ENGLISH';
@@ -99,7 +143,7 @@ function AskPageInner() {
         body: JSON.stringify({
           title,
           body: body || title,
-          communityId,
+          communityId: subCategoryId || communityId,
           tags: tagArray,
           status,
           isAnonymous,
@@ -224,6 +268,51 @@ function AskPageInner() {
               ))}
             </select>
           </div>
+
+          {communityId && (
+            <div>
+              <label className="block text-sm font-semibold text-foreground mb-2">
+                Sub-category <span className="font-normal text-muted-foreground">(optional)</span>
+              </label>
+              <select
+                value={subCategoryId}
+                onChange={(e) => setSubCategoryId(e.target.value)}
+                className="w-full px-4 py-3 rounded-lg bg-[var(--surface)] border border-border text-foreground focus:outline-none focus:ring-2 focus:ring-[var(--ring)] focus:border-[var(--primary)]"
+              >
+                <option value="">None</option>
+                {subCategories.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
+              </select>
+              <div className="mt-2 flex gap-2">
+                <input
+                  type="text"
+                  value={newSubName}
+                  maxLength={50}
+                  onChange={(e) => setNewSubName(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      addSubCategory();
+                    }
+                  }}
+                  placeholder="Not listed? Add a sub-category"
+                  className="min-w-0 flex-1 px-4 py-2 rounded-lg bg-[var(--surface)] border border-border text-foreground focus:outline-none focus:ring-2 focus:ring-[var(--ring)] focus:border-[var(--primary)]"
+                />
+                <button
+                  type="button"
+                  onClick={addSubCategory}
+                  disabled={addingSub || newSubName.trim().length < 3}
+                  className="shrink-0 rounded-lg border border-border px-4 py-2 text-sm font-medium text-foreground hover:bg-[var(--surface-2)] disabled:opacity-50"
+                >
+                  {addingSub ? 'Adding…' : 'Add'}
+                </button>
+              </div>
+              {subError && <p className="mt-1 text-sm text-red-600">{subError}</p>}
+            </div>
+          )}
 
           <label className="flex items-center gap-2 text-sm text-foreground">
             <input type="checkbox" checked={isAnonymous} onChange={(e) => setIsAnonymous(e.target.checked)} />

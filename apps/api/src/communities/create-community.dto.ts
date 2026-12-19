@@ -14,4 +14,10 @@ export class CreateCommunityDto {
   @IsOptional()
   @IsBoolean()
   isPublic?: boolean;
+
+  // Set to add a sub-category under an existing category.
+  @IsOptional()
+  @IsString()
+  @MaxLength(40)
+  parentId?: string;
 }

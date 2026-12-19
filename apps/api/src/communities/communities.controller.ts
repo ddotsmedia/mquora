@@ -10,8 +10,8 @@ export class CommunitiesController {
   constructor(private communitiesService: CommunitiesService) {}
 
   @Get()
-  async findAll(@Query('cursor') cursor?: string, @Query('limit') limit?: string) {
-    return this.communitiesService.findAll(cursor, limit ? parseInt(limit, 10) : 20);
+  async findAll(@Query('cursor') cursor?: string, @Query('limit') limit?: string, @Query('parentId') parentId?: string) {
+    return this.communitiesService.findAll(cursor, limit ? parseInt(limit, 10) : 20, parentId);
   }
 
   @Get('memberships/me')

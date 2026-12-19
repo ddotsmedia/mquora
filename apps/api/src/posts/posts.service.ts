@@ -664,12 +664,13 @@ export class PostsService {
     if (!communityId) return;
     const community = await this.prisma.community.findFirst({
       where: { id: communityId, deletedAt: null },
-      select: { isPublic: true },
+      select: { isPublic: true, parentId: true },
     });
     if (!community) throw new BadRequestException('Community not found');
     if (community.isPublic) return;
+    // A private sub-category is open to the members of its parent category.
     const member = await this.prisma.communityMember.findUnique({
-      where: { communityId_userId: { communityId, userId } },
+      where: { communityId_userId: { communityId: community.parentId ?? communityId, userId } },
       select: { id: true },
     });
     if (!member) throw new ForbiddenException('You must join this community to post in it');

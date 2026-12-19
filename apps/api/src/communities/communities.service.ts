@@ -3,15 +3,18 @@ import { randomBytes } from 'crypto';
 import slug from 'slug';
 import { sharedPrisma } from '../shared/prisma';
 import { isAdminRole } from '../shared/roles';
+import { romanize } from '../lib/romanize';
 
 const INVITE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+const SUBCATEGORY_DAILY_LIMIT = 10; // per user, to keep spam out; admins are exempt
 
 @Injectable()
 export class CommunitiesService {
   private prisma = sharedPrisma;
 
   async create(dto: Record<string, unknown>, userId: string) {
-    const { name, description, isPublic } = dto;
+    const { name, description, isPublic, parentId } = dto;
+    if (parentId) return this.createSubCategory(String(parentId), String(name), userId, description as string | undefined);
     const communitySlug = slug(name as string, { lower: true });
 
     const community = await this.prisma.community.create({
@@ -29,12 +32,68 @@ export class CommunitiesService {
     return community;
   }
 
-  async findAll(cursor?: string, limit = 20) {
+  // Adds a sub-category under a top-level category, or returns the one that already exists
+  // with the same name (case-insensitive). Sub-categories are one level deep and inherit the
+  // parent's visibility. The creator is not made a moderator; staff and the parent's moderators govern.
+  private async createSubCategory(parentId: string, rawName: string, userId: string, description?: string) {
+    const name = rawName.trim().replace(/\s+/g, ' ');
+    if (name.length < 3 || name.length > 50) throw new BadRequestException('Sub-category name must be 3 to 50 characters');
+
+    const parent = await this.prisma.community.findFirst({
+      where: { id: parentId, deletedAt: null },
+      select: { id: true, slug: true, isPublic: true, parentId: true },
+    });
+    if (!parent) throw new NotFoundException('Category not found');
+    if (parent.parentId) throw new BadRequestException('A sub-category cannot have its own sub-categories');
+    if (!parent.isPublic) {
+      const member = await this.prisma.communityMember.findUnique({ where: { communityId_userId: { communityId: parent.id, userId } }, select: { id: true } });
+      if (!member) throw new ForbiddenException('Only members can add sub-categories to a private community');
+    }
+
+    const select = { id: true, slug: true, name: true, description: true, isPublic: true, parentId: true } as const;
+    const findExisting = () =>
+      this.prisma.community.findFirst({ where: { parentId: parent.id, deletedAt: null, name: { equals: name, mode: 'insensitive' } }, select });
+
+    const existing = await findExisting();
+    if (existing) return { ...existing, existing: true };
+
+    const user = await this.prisma.user.findUnique({ where: { id: userId }, select: { role: true } });
+    if (!isAdminRole(user?.role)) {
+      const since = new Date(Date.now() - 24 * 60 * 60 * 1000);
+      const made = await this.prisma.community.count({ where: { createdBy: userId, parentId: { not: null }, createdAt: { gte: since } } });
+      if (made >= SUBCATEGORY_DAILY_LIMIT) throw new ForbiddenException('You have added the maximum number of sub-categories for today');
+    }
+
+    // Malayalam names have no Latin letters, so romanize them for the slug.
+    const base = `${parent.slug}-${slug(romanize(name), { lower: true }) || 'sub'}`.slice(0, 80);
+    let candidate = base;
+    for (let i = 2; i < 30 && (await this.prisma.community.findUnique({ where: { slug: candidate }, select: { id: true } })); i++) {
+      candidate = `${base}-${i}`;
+    }
+
+    try {
+      const created = await this.prisma.community.create({
+        data: { slug: candidate, name, description: description?.trim() || null, isPublic: parent.isPublic, createdBy: userId, parentId: parent.id },
+        select,
+      });
+      return { ...created, existing: false };
+    } catch (e) {
+      // Two people adding the same sub-category at once: return the one that won.
+      if ((e as { code?: string }).code === 'P2002') {
+        const winner = await findExisting();
+        if (winner) return { ...winner, existing: true };
+      }
+      throw e;
+    }
+  }
+
+  // Top-level categories by default; pass parentId to list the sub-categories of one category.
+  async findAll(cursor?: string, limit = 20, parentId?: string) {
     const whereClause = cursor ? { createdAt: { lt: new Date(cursor) } } : {};
 
     const communities = await this.prisma.community.findMany({
-      where: { ...whereClause, deletedAt: null },
-      select: { id: true, slug: true, name: true, description: true, isPublic: true, memberCount: true, postCount: true, createdAt: true },
+      where: { ...whereClause, deletedAt: null, parentId: parentId || null },
+      select: { id: true, slug: true, name: true, description: true, isPublic: true, memberCount: true, postCount: true, createdAt: true, parentId: true },
       orderBy: { createdAt: 'desc' },
       take: limit + 1,
     });
@@ -49,7 +108,11 @@ export class CommunitiesService {
   async findBySlug(communitySlug: string) {
     const community = await this.prisma.community.findUnique({
       where: { slug: communitySlug },
-      select: { id: true, slug: true, name: true, description: true, isPublic: true, memberCount: true, postCount: true, createdBy: true, createdAt: true, deletedAt: true },
+      select: {
+        id: true, slug: true, name: true, description: true, isPublic: true, memberCount: true, postCount: true, createdBy: true, createdAt: true, deletedAt: true,
+        parent: { select: { id: true, slug: true, name: true } },
+        children: { where: { deletedAt: null }, select: { id: true, slug: true, name: true, postCount: true }, orderBy: { name: 'asc' } },
+      },
     });
 
     if (!community || community.deletedAt) throw new NotFoundException('Community not found');
