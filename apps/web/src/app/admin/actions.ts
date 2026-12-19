@@ -141,6 +141,22 @@ export async function sendAnnouncementAction(input: AnnouncementInput): Promise<
   }
 }
 
+export async function setSettingAction(key: string, value: boolean | number): Promise<ActionResult> {
+  return run(
+    () => adminFetch('/settings', { method: 'PATCH', body: { key, value } }),
+    'Setting saved',
+    ['/admin/settings'],
+  );
+}
+
+export async function deleteUserAction(userId: string, removeContent: boolean): Promise<ActionResult> {
+  return run(
+    () => adminFetch(`/users/${userId}/delete`, { method: 'POST', body: { removeContent } }),
+    'Account deleted',
+    ['/admin/users', `/admin/users/${userId}`, '/admin/dashboard'],
+  );
+}
+
 type BulkResult = { processed: number; failed: { id: string; reason: string }[] };
 
 function bulkMessage(r: BulkResult, verb: string) {

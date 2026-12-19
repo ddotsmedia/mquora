@@ -1,5 +1,5 @@
 import { Type } from 'class-transformer';
-import { IsArray, IsBoolean, IsEnum, IsIn, IsInt, IsOptional, IsString, Matches, Max, MaxLength, Min } from 'class-validator';
+import { IsArray, IsBoolean, IsDefined, IsEnum, IsIn, IsInt, IsOptional, IsString, Matches, Max, MaxLength, Min } from 'class-validator';
 import { ContentStatus, UserRole } from '@prisma/client';
 
 export class PageQueryDto {
@@ -120,4 +120,14 @@ export class AnnouncementDto {
   @IsString() @MaxLength(1000) body!: string;
   @IsOptional() @IsString() @Matches(/^\/[^\s]*$/) @MaxLength(200) link?: string;
   @IsIn(['ALL', 'STAFF']) audience!: 'ALL' | 'STAFF';
+}
+
+export class SettingDto {
+  @IsString() @Matches(/^[a-zA-Z0-9_.-]{1,64}$/) key!: string;
+  // boolean or whole number; the service checks it against the setting's type and range
+  @IsDefined() value!: boolean | number;
+}
+
+export class DeleteUserDto {
+  @IsBoolean() removeContent!: boolean;
 }

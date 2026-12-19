@@ -3,10 +3,10 @@ import { randomBytes } from 'crypto';
 import slug from 'slug';
 import { sharedPrisma } from '../shared/prisma';
 import { isAdminRole } from '../shared/roles';
+import { getSetting } from '../shared/settings';
 import { romanize } from '../lib/romanize';
 
 const INVITE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
-const SUBCATEGORY_DAILY_LIMIT = 10; // per user, to keep spam out; admins are exempt
 
 @Injectable()
 export class CommunitiesService {
@@ -61,7 +61,8 @@ export class CommunitiesService {
     if (!isAdminRole(user?.role)) {
       const since = new Date(Date.now() - 24 * 60 * 60 * 1000);
       const made = await this.prisma.community.count({ where: { createdBy: userId, parentId: { not: null }, createdAt: { gte: since } } });
-      if (made >= SUBCATEGORY_DAILY_LIMIT) throw new ForbiddenException('You have added the maximum number of sub-categories for today');
+      const limit = await getSetting<number>('limits.subcategoriesPerDay'); // per user, to keep spam out
+      if (made >= limit) throw new ForbiddenException('You have added the maximum number of sub-categories for today');
     }
 
     // Malayalam names have no Latin letters, so romanize them for the slug.
