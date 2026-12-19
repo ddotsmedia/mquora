@@ -197,7 +197,7 @@ export class AdminService {
     return { ...rest, bannedUntil, status: this.userStatus({ bannedAt, bannedUntil }), history };
   }
 
-  async banUser(actor: Actor, userId: string, days: number) {
+  async banUser(actor: Actor, userId: string, days: number, reason?: string) {
     const target = await this.loadUser(userId);
     this.assertCanModerate(actor, target);
     const bannedUntil = days > 0 ? new Date(Date.now() + days * DAY) : null;
@@ -206,7 +206,7 @@ export class AdminService {
       data: { bannedAt: new Date(), bannedUntil },
       select: { id: true, bannedAt: true, bannedUntil: true },
     });
-    await this.audit(actor.id, 'USER_BAN', 'USER', userId, { days });
+    await this.audit(actor.id, 'USER_BAN', 'USER', userId, { days, ...(reason ? { reason } : {}) });
     return updated;
   }
 
