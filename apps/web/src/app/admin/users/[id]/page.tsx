@@ -1,6 +1,5 @@
 import { notFound } from 'next/navigation';
-import { auth } from '@/auth';
-import { adminFetch, AdminApiError } from '@/lib/admin-server';
+import { adminFetch, AdminApiError, getLiveRole } from '@/lib/admin-server';
 import { Badge, DataTable, PageHeader, Panel, formatDate } from '@/components/admin/ui';
 import BanControls from '@/components/admin/BanControls';
 import RoleSelect from '@/components/admin/RoleSelect';
@@ -25,9 +24,9 @@ type Detail = {
 
 export default async function UserDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const session = await auth();
-  const viewerIsAdmin = isAdminRole(session?.user?.role);
-  const viewerIsSuperAdmin = isSuperAdminRole(session?.user?.role);
+  const viewerRole = await getLiveRole();
+  const viewerIsAdmin = isAdminRole(viewerRole);
+  const viewerIsSuperAdmin = isSuperAdminRole(viewerRole);
 
   let u: Detail;
   try {
