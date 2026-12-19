@@ -92,7 +92,8 @@ export class CommunitiesService {
     const whereClause = cursor ? { createdAt: { lt: new Date(cursor) } } : {};
 
     const communities = await this.prisma.community.findMany({
-      where: { ...whereClause, deletedAt: null, parentId: parentId || null },
+      // parentId '*' lists every sub-category (used by the sitemap); empty lists top-level communities.
+      where: { ...whereClause, deletedAt: null, ...(parentId === '*' ? { parentId: { not: null }, isPublic: true } : { parentId: parentId || null }) },
       select: { id: true, slug: true, name: true, description: true, isPublic: true, memberCount: true, postCount: true, createdAt: true, parentId: true },
       orderBy: { createdAt: 'desc' },
       take: limit + 1,

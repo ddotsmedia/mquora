@@ -22,6 +22,8 @@ import {
   Megaphone,
   Activity,
   Clock,
+  Award,
+  Search,
 } from 'lucide-react';
 
 export const sections = [
@@ -31,6 +33,7 @@ export const sections = [
       { href: '/admin/dashboard', label: 'Dashboard', icon: LayoutDashboard },
       { href: '/admin/analytics', label: 'Analytics', icon: BarChart3 },
       { href: '/admin/insights', label: 'Insights', icon: TrendingUp },
+      { href: '/admin/seo', label: 'SEO', icon: Search },
     ],
   },
   {
@@ -46,6 +49,7 @@ export const sections = [
       { href: '/admin/users', label: 'Users', icon: Users },
       { href: '/admin/communities', label: 'Communities', icon: Building2 },
       { href: '/admin/announcements', label: 'Announcements', icon: Megaphone },
+      { href: '/admin/badges', label: 'Badges', icon: Award },
     ],
   },
   {

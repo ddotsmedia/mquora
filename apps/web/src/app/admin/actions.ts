@@ -93,7 +93,7 @@ export async function setFlagAction(key: string, enabled: boolean): Promise<Acti
 
 // ---------- communities ----------
 
-export type CommunityInput = { name: string; slug: string; description?: string; isPublic: boolean };
+export type CommunityInput = { name: string; slug: string; description?: string; isPublic: boolean; parentId?: string };
 
 export async function createCommunityAction(input: CommunityInput): Promise<ActionResult> {
   return run(
@@ -127,7 +127,7 @@ export async function deleteTagAction(id: string): Promise<ActionResult> {
 
 // ---------- announcements ----------
 
-export type AnnouncementInput = { title: string; body: string; link?: string; audience: 'ALL' | 'STAFF' };
+export type AnnouncementInput = { title: string; body: string; link?: string; audience: 'ALL' | 'STAFF' | 'COMMUNITY'; communityId?: string };
 
 export async function sendAnnouncementAction(input: AnnouncementInput): Promise<ActionResult> {
   try {
@@ -139,4 +139,20 @@ export async function sendAnnouncementAction(input: AnnouncementInput): Promise<
     if (err instanceof AdminApiError) return { ok: false, message: err.message };
     throw err;
   }
+}
+
+export async function createBadgeAction(name: string, description: string): Promise<ActionResult> {
+  return run(
+    () => adminFetch('/badges', { method: 'POST', body: { name, description: description || undefined } }),
+    `Badge "${name}" created`,
+    ['/admin/badges'],
+  );
+}
+
+export async function awardBadgeAction(badgeId: string, username: string): Promise<ActionResult> {
+  return run(() => adminFetch(`/badges/${badgeId}/award`, { method: 'POST', body: { username } }), 'Badge awarded', ['/admin/badges']);
+}
+
+export async function revokeBadgeAction(badgeId: string, username: string): Promise<ActionResult> {
+  return run(() => adminFetch(`/badges/${badgeId}/revoke`, { method: 'POST', body: { username } }), 'Badge removed', ['/admin/badges']);
 }

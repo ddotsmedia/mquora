@@ -13,7 +13,7 @@ type Row = {
   actor: { username: string; role: string } | null;
 };
 const LIMIT = 25;
-const actions = ['USER_BAN', 'USER_UNBAN', 'USER_ROLE_CHANGE', 'CONTENT_REMOVE', 'CONTENT_RESTORE', 'REPORT_DISMISS', 'REPORT_REMOVE', 'REPORT_WARN', 'FLAG_SET'];
+const actions = ['USER_BAN', 'USER_UNBAN', 'USER_ROLE_CHANGE', 'CONTENT_REMOVE', 'CONTENT_RESTORE', 'REPORT_DISMISS', 'REPORT_REMOVE', 'REPORT_WARN', 'FLAG_SET', 'BADGE_CREATE', 'BADGE_AWARD', 'BADGE_REVOKE', 'ANNOUNCEMENT_SEND', 'COMMUNITY_CREATE'];
 
 export default async function AuditPage({ searchParams }: { searchParams: Promise<{ action?: string; page?: string }> }) {
   const sp = await searchParams;

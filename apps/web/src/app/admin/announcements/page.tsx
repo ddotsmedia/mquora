@@ -10,13 +10,16 @@ type Row = {
 };
 
 export default async function AnnouncementsPage() {
-  const { data } = await adminFetch<{ data: Row[] }>('/announcements');
+  const [{ data }, comms] = await Promise.all([
+    adminFetch<{ data: Row[] }>('/announcements'),
+    adminFetch<{ data: { id: string; name: string }[] }>('/communities', { query: { limit: 100 } }),
+  ]);
   return (
     <div className="space-y-6">
-      <PageHeader title="Announcements" description="Send an in-app notification to every user or to staff." />
+      <PageHeader title="Announcements" description="Send an in-app notification to every user, to staff, or to the members of one community." />
       <div className="grid gap-6 xl:grid-cols-5">
         <Panel title="New announcement" className="xl:col-span-3">
-          <AnnouncementForm />
+          <AnnouncementForm communities={comms.data.map((c) => ({ id: c.id, name: c.name }))} />
         </Panel>
         <Panel title="Recently sent" className="xl:col-span-2">
           {data.length ? (

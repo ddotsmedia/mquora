@@ -6,13 +6,14 @@ import ActionButton from './ActionButton';
 import { Field, SubmitButton, inputCls, slugify, useSubmit } from './forms';
 import { createCommunityAction, deleteCommunityAction, updateCommunityAction } from '@/app/admin/actions';
 
-export function NewCommunityForm() {
+export function NewCommunityForm({ parents = [] }: { parents?: { id: string; name: string }[] }) {
   const [open, setOpen] = useState(false);
   const [name, setName] = useState('');
   const [slug, setSlug] = useState('');
   const [slugTouched, setSlugTouched] = useState(false);
   const [description, setDescription] = useState('');
   const [isPublic, setIsPublic] = useState(true);
+  const [parentId, setParentId] = useState('');
   const { pending, submit } = useSubmit();
 
   if (!open) {
@@ -32,12 +33,13 @@ export function NewCommunityForm() {
       onSubmit={(e) => {
         e.preventDefault();
         submit(
-          () => createCommunityAction({ name, slug, description: description || undefined, isPublic }),
+          () => createCommunityAction({ name, slug, description: description || undefined, isPublic, parentId: parentId || undefined }),
           () => {
             setName('');
             setSlug('');
             setSlugTouched(false);
             setDescription('');
+            setParentId('');
             setOpen(false);
           },
         );
@@ -78,6 +80,16 @@ export function NewCommunityForm() {
           />
         </Field>
       </div>
+      {parents.length > 0 && (
+        <Field label="Parent category" hint="Leave empty for a top-level community. Sub-categories go one level deep and show under their parent.">
+          <select value={parentId} onChange={(e) => setParentId(e.target.value)} className={inputCls}>
+            <option value="">None (top-level)</option>
+            {parents.map((p) => (
+              <option key={p.id} value={p.id}>{p.name}</option>
+            ))}
+          </select>
+        </Field>
+      )}
       <Field label="Description">
         <textarea maxLength={500} rows={3} value={description} onChange={(e) => setDescription(e.target.value)} className={inputCls} />
       </Field>
