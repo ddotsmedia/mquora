@@ -18,9 +18,9 @@ async function run(task: () => Promise<unknown>, success: string, paths: string[
   return { ok: true, message: success };
 }
 
-export async function banUserAction(userId: string, days: number): Promise<ActionResult> {
+export async function banUserAction(userId: string, days: number, reason?: string): Promise<ActionResult> {
   return run(
-    () => adminFetch(`/users/${userId}/ban`, { method: 'POST', body: { days } }),
+    () => adminFetch(`/users/${userId}/ban`, { method: 'POST', body: { days, reason: reason?.trim() || undefined } }),
     days === 0 ? 'User banned permanently' : `User banned for ${days} day(s)`,
     ['/admin/users', `/admin/users/${userId}`, '/admin/dashboard'],
   );
@@ -192,5 +192,21 @@ export async function assignReportAction(reportId: string, toMe: boolean, myId: 
     () => adminFetch(`/reports/${reportId}/assign`, { method: 'POST', body: { assigneeId: toMe ? myId : null } }),
     toMe ? 'Report assigned to you' : 'Report released',
     ['/admin/moderation'],
+  );
+}
+
+export async function addUserNoteAction(userId: string, note: string): Promise<ActionResult> {
+  return run(
+    () => adminFetch(`/users/${userId}/note`, { method: 'POST', body: { note } }),
+    'Note saved',
+    [`/admin/users/${userId}`],
+  );
+}
+
+export async function warnUserAction(userId: string, reason: string): Promise<ActionResult> {
+  return run(
+    () => adminFetch(`/users/${userId}/warn`, { method: 'POST', body: { reason } }),
+    'Warning sent',
+    [`/admin/users/${userId}`],
   );
 }

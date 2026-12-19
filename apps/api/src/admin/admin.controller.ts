@@ -20,6 +20,9 @@ import {
   ContentQueryDto,
   DaysQueryDto,
   FlagDto,
+  NoteDto,
+  PageQueryDto,
+  WarnDto,
   ReportsQueryDto,
   ResolveDto,
   RoleDto, VerifyDto,
@@ -90,6 +93,26 @@ export class AdminController {
     return this.admin.exportUsersCsv(this.actor(req));
   }
 
+  @Get('team')
+  getTeam(@Req() req: { user: Actor }) {
+    return this.admin.getTeam(this.actor(req));
+  }
+
+  @Get('role-history')
+  getRoleHistory(@Req() req: { user: Actor }, @Query() q: PageQueryDto) {
+    return this.admin.getRoleHistory(this.actor(req), { page: q.page, limit: q.limit });
+  }
+
+  @Post('users/:id/note')
+  addNote(@Req() req: { user: Actor }, @Param('id') id: string, @Body() dto: NoteDto) {
+    return this.admin.addUserNote(this.actor(req), id, dto.note);
+  }
+
+  @Post('users/:id/warn')
+  warn(@Req() req: { user: Actor }, @Param('id') id: string, @Body() dto: WarnDto) {
+    return this.admin.warnUser(this.actor(req), id, dto.reason);
+  }
+
   @Get('users/:id')
   getUser(@Param('id') id: string) {
     return this.admin.getUserDetail(id);
@@ -97,7 +120,7 @@ export class AdminController {
 
   @Post('users/:id/ban')
   banUser(@Req() req: { user: Actor }, @Param('id') id: string, @Body() dto: BanDto) {
-    return this.admin.banUser(this.actor(req), id, dto.days);
+    return this.admin.banUser(this.actor(req), id, dto.days, dto.reason);
   }
 
   @Post('users/:id/unban')

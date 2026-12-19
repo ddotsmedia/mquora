@@ -193,8 +193,18 @@ export class AdminService {
       take: 20,
     });
 
+    const [notes, warnings] = await Promise.all([
+      this.prisma.auditLog.findMany({
+        where: { targetType: 'USER', targetId: id, action: 'USER_NOTE' },
+        select: { id: true, metadata: true, createdAt: true, actor: { select: { username: true } } },
+        orderBy: { createdAt: 'desc' },
+        take: 20,
+      }),
+      this.prisma.auditLog.count({ where: { targetType: 'USER', targetId: id, action: 'USER_WARN' } }),
+    ]);
+
     const { bannedAt, bannedUntil, deletedAt: _d, ...rest } = user;
-    return { ...rest, bannedUntil, status: this.userStatus({ bannedAt, bannedUntil }), history };
+    return { ...rest, bannedUntil, status: this.userStatus({ bannedAt, bannedUntil }), history, notes, warnings };
   }
 
   async banUser(actor: Actor, userId: string, days: number, reason?: string) {
@@ -234,6 +244,77 @@ export class AdminService {
     });
     await this.audit(actor.id, 'USER_ROLE_CHANGE', 'USER', userId, { from: previous, to: role });
     return updated;
+  }
+
+  // Private staff note on a user. Stored in the audit log, so there is no schema change.
+  async addUserNote(actor: Actor, userId: string, note: string) {
+    this.requireAdmin(actor);
+    await this.loadUser(userId);
+    const text = note.trim();
+    if (!text) throw new BadRequestException('Note is empty');
+    await this.audit(actor.id, 'USER_NOTE', 'USER', userId, { note: text });
+    return { ok: true };
+  }
+
+  // Formal warning: recorded in the audit log and sent to the user as a notification.
+  async warnUser(actor: Actor, userId: string, reason: string) {
+    const target = await this.loadUser(userId);
+    this.assertCanModerate(actor, target);
+    const text = reason.trim();
+    if (!text) throw new BadRequestException('A reason is required');
+    await this.audit(actor.id, 'USER_WARN', 'USER', userId, { reason: text });
+    await this.prisma.notification
+      .create({ data: { userId, type: 'SYSTEM', title: 'Warning from the moderators', body: text, link: '/settings' } })
+      .catch(() => undefined);
+    return { ok: true };
+  }
+
+  // Staff accounts with their recent activity (admins and above).
+  async getTeam(actor: Actor) {
+    this.requireAdmin(actor);
+    const members = await this.prisma.user.findMany({
+      where: { deletedAt: null, role: { in: [...STAFF_ROLES] as UserRole[] } },
+      select: { id: true, username: true, displayName: true, email: true, role: true, bannedAt: true, bannedUntil: true, createdAt: true },
+      orderBy: [{ role: 'asc' }, { createdAt: 'asc' }],
+    });
+    const ids = members.map((m) => m.id);
+    const since = new Date(Date.now() - 30 * DAY);
+    const [sessions, actions] = await Promise.all([
+      this.prisma.session.groupBy({ by: ['userId'], where: { userId: { in: ids } }, _max: { createdAt: true } }),
+      this.prisma.auditLog.groupBy({ by: ['actorId'], where: { actorId: { in: ids }, createdAt: { gte: since } }, _count: { _all: true } }),
+    ]);
+    const lastLogin = new Map(sessions.map((x) => [x.userId, x._max.createdAt]));
+    const actionCount = new Map(actions.map((x) => [x.actorId, x._count._all]));
+    return members.map(({ bannedAt, bannedUntil, ...m }) => ({
+      ...m,
+      status: this.userStatus({ bannedAt, bannedUntil }),
+      lastLoginAt: lastLogin.get(m.id) ?? null,
+      actions30d: actionCount.get(m.id) ?? 0,
+    }));
+  }
+
+  // Who changed whose role, newest first (super admins only).
+  async getRoleHistory(actor: Actor, opts: { page?: number; limit?: number }) {
+    this.requireSuperAdmin(actor);
+    const where: Prisma.AuditLogWhereInput = { action: 'USER_ROLE_CHANGE' };
+    const [rows, total] = await this.prisma.$transaction([
+      this.prisma.auditLog.findMany({
+        where,
+        select: { id: true, targetId: true, metadata: true, createdAt: true, actor: { select: { username: true } } },
+        orderBy: { createdAt: 'desc' },
+        ...this.paging(opts.page, opts.limit),
+      }),
+      this.prisma.auditLog.count({ where }),
+    ]);
+    const targetIds = [...new Set(rows.map((r) => r.targetId).filter((x): x is string => !!x))];
+    const users = await this.prisma.user.findMany({ where: { id: { in: targetIds } }, select: { id: true, username: true } });
+    const names = new Map(users.map((u) => [u.id, u.username]));
+    return {
+      data: rows.map((r) => ({ ...r, target: r.targetId ? names.get(r.targetId) ?? null : null })),
+      total,
+      page: opts.page ?? 1,
+      limit: opts.limit ?? 20,
+    };
   }
 
   // Verified expert badge (plan: expert verification).

@@ -24,6 +24,7 @@ import {
   Clock,
   UserCheck,
   ShieldAlert,
+  ShieldCheck,
 } from 'lucide-react';
 
 export const sections = [
@@ -46,6 +47,7 @@ export const sections = [
     title: 'People',
     items: [
       { href: '/admin/users', label: 'Users', icon: Users },
+      { href: '/admin/team', label: 'Staff team', icon: ShieldCheck },
       { href: '/admin/communities', label: 'Communities', icon: Building2 },
       { href: '/admin/announcements', label: 'Announcements', icon: Megaphone },
     ],

@@ -3,6 +3,7 @@ import { adminFetch, AdminApiError, getLiveRole } from '@/lib/admin-server';
 import { Badge, DataTable, PageHeader, Panel, formatDate } from '@/components/admin/ui';
 import BanControls from '@/components/admin/BanControls';
 import RoleSelect from '@/components/admin/RoleSelect';
+import UserNotes from '@/components/admin/UserNotes';
 import ActionButton from '@/components/admin/ActionButton';
 import { setVerifiedAction } from '@/app/admin/actions';
 import { isAdminRole, isSuperAdminRole } from '@/lib/roles';
@@ -19,6 +20,8 @@ type Detail = {
   bannedUntil: string | null;
   createdAt: string;
   _count: { posts: number; answers: number; comments: number; reports: number };
+  warnings: number;
+  notes: { id: string; metadata: { note?: string } | null; createdAt: string; actor: { username: string } | null }[];
   history: { id: string; action: string; metadata: Record<string, unknown> | null; createdAt: string; actor: { username: string } | null }[];
 };
 
@@ -41,6 +44,7 @@ export default async function UserDetailPage({ params }: { params: Promise<{ id:
     { label: 'Answers', value: u._count.answers },
     { label: 'Comments', value: u._count.comments },
     { label: 'Reports filed', value: u._count.reports },
+    { label: 'Warnings', value: u.warnings },
   ];
 
   return (
@@ -56,7 +60,7 @@ export default async function UserDetailPage({ params }: { params: Promise<{ id:
         }
       />
 
-      <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
+      <div className="grid grid-cols-2 gap-4 md:grid-cols-5">
         {counts.map((c) => (
           <Panel key={c.label}>
             <p className="text-xs uppercase tracking-wide text-[var(--text-muted)]">{c.label}</p>
@@ -101,6 +105,22 @@ export default async function UserDetailPage({ params }: { params: Promise<{ id:
           </div>
         </Panel>
       </div>
+
+      <Panel title="Staff notes and warnings">
+        <div className="space-y-4">
+          <UserNotes userId={u.id} canWarn={viewerIsAdmin} />
+          {u.notes.length > 0 && (
+            <ul className="divide-y divide-[var(--border)] text-sm">
+              {u.notes.map((n) => (
+                <li key={n.id} className="py-2">
+                  <p className="whitespace-pre-wrap">{n.metadata?.note}</p>
+                  <p className="mt-1 text-xs text-[var(--text-muted)]">@{n.actor?.username ?? 'system'} · {formatDate(n.createdAt)}</p>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      </Panel>
 
       <Panel title="History">
         {u.history.length ? (
