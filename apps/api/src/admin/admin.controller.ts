@@ -49,6 +49,11 @@ export class AdminController {
     return this.admin.getStats();
   }
 
+  @Get('dashboard')
+  getDashboard(@Query() q: DaysQueryDto) {
+    return this.admin.getDashboard(q.days);
+  }
+
   @Get('timeseries')
   getTimeseries(@Query() q: DaysQueryDto) {
     return this.admin.getTimeseries(q.days);
