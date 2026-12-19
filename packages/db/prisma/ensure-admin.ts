@@ -29,7 +29,7 @@ async function main() {
       where: { id: existing.id },
       data: {
         passwordHash,
-        role: 'ADMIN',
+        role: existing.role === 'SUPER_ADMIN' ? 'SUPER_ADMIN' : 'ADMIN',
         isVerified: true,
         isApproved: true,
         deletedAt: null,

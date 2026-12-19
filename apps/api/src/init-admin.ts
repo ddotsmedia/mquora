@@ -21,7 +21,7 @@ async function initAdmin() {
       include: { profile: true },
     });
 
-    if (existing && existing.role === UserRole.ADMIN) {
+    if (existing && (existing.role === UserRole.ADMIN || existing.role === UserRole.SUPER_ADMIN)) {
       console.log(`[init-admin] Admin ${email} already exists`);
       process.exit(0);
     }
