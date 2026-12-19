@@ -10,7 +10,7 @@ import { customAlphabet } from 'nanoid';
 import { recordActivity } from '../shared/streaks';
 import { sharedPrisma } from '../shared/prisma';
 import { getSetting } from '../shared/settings';
-import { isAdminRole } from '../shared/roles';
+import { isAdminRole, STAFF_ROLES } from '../shared/roles';
 
 @Injectable()
 export class PostsService {
@@ -688,12 +688,15 @@ export class PostsService {
     const tooShort = body.replace(/\s/g, '').length < 15;
     if (hasUrl || hasRepeatedChars || tooShort) return 'PENDING_REVIEW';
 
-    // Trust level: isApproved AND 3+ published posts → publish directly
+    // Trust level: isApproved AND 3+ published posts → publish directly (unless every question needs approval)
     try {
       const user = await this.prisma.user.findUnique({
         where: { id: authorId },
-        select: { isApproved: true, _count: { select: { posts: { where: { status: 'PUBLISHED' as any } } } } },
+        select: { isApproved: true, role: true, _count: { select: { posts: { where: { status: 'PUBLISHED' as any } } } } },
       });
+      // Staff questions are never held back; regular members wait for approval while the setting is on.
+      if ((STAFF_ROLES as readonly string[]).includes(user?.role ?? '')) return 'PUBLISHED';
+      if (await getSetting<boolean>('posts.requireApproval')) return 'PENDING_REVIEW';
       const minPosts = await getSetting<number>('posts.autoPublishMinPosts');
       if (user?.isApproved && (user._count?.posts ?? 0) >= minPosts) return 'PUBLISHED';
     } catch { /* fallback */ }

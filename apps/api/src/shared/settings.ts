@@ -21,6 +21,13 @@ export const SETTINGS: SettingDef[] = [
     default: true,
   },
   {
+    key: 'posts.requireApproval',
+    label: 'Every new question needs approval',
+    description: 'When on, every question from a regular member waits in the Waiting list until an admin approves it, however many posts they have published. Staff questions publish straight away. When off, the next setting decides.',
+    type: 'boolean',
+    default: true,
+  },
+  {
     key: 'posts.autoPublishMinPosts',
     label: 'Published posts before auto-publish',
     description: 'An approved member whose posts have no links gets published instantly after this many published posts. Everyone else is reviewed first.',

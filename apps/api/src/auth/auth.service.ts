@@ -289,16 +289,30 @@ export class AuthService {
       const suffix = Math.random().toString(36).slice(2, 7);
       const username = `${base}${suffix}`;
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const requireApproval = await getSetting<boolean>('registration.requireApproval');
       user = await (this.prisma as any).user.create({
         data: {
           email: dto.email,
           displayName: dto.name,
           username,
-          isApproved: true,
+          isApproved: !requireApproval,
           profile: { create: {} },
         },
         select: { id: true, email: true, username: true, displayName: true, role: true, deletedAt: true, bannedAt: true, bannedUntil: true, isApproved: true },
       }) as typeof user;
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      await (this.prisma as any).adminNotification.create({
+        data: {
+          type: 'USER_REGISTRATION',
+          title: 'New user registration',
+          body: `${dto.name} (@${username}) signed up with ${dto.provider}${requireApproval ? ' and is awaiting approval' : ''}`,
+          link: `/admin/users/${user!.id}`,
+          relatedUserId: user!.id,
+        },
+      }).catch(() => undefined);
+      if (!user!.isApproved) {
+        throw new ForbiddenException('Your account is pending admin approval. You will be notified once approved.');
+      }
     } else {
       // An account created with a password has no proof the signer owns the email. Linking a social
       // login to it would let whoever registered that email (and knows the password) share the account
