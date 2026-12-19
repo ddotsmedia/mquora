@@ -140,3 +140,57 @@ export async function sendAnnouncementAction(input: AnnouncementInput): Promise<
     throw err;
   }
 }
+
+type BulkResult = { processed: number; failed: { id: string; reason: string }[] };
+
+function bulkMessage(r: BulkResult, verb: string) {
+  return r.failed.length ? `${verb} ${r.processed}; ${r.failed.length} skipped (${r.failed[0].reason})` : `${verb} ${r.processed}`;
+}
+
+async function runBulk(task: () => Promise<BulkResult>, verb: string, paths: string[]): Promise<ActionResult> {
+  let r: BulkResult;
+  try {
+    r = await task();
+  } catch (err) {
+    if (err instanceof AdminApiError) return { ok: false, message: err.message };
+    throw err;
+  }
+  for (const p of paths) revalidatePath(p, 'page');
+  return r.processed ? { ok: true, message: bulkMessage(r, verb) } : { ok: false, message: bulkMessage(r, verb) };
+}
+
+export async function bulkUsersAction(
+  action: 'BAN' | 'UNBAN' | 'VERIFY' | 'APPROVE',
+  ids: string[],
+  opts: { days?: number; reason?: string } = {},
+): Promise<ActionResult> {
+  return runBulk(
+    () => adminFetch<BulkResult>('/users/bulk', { method: 'POST', body: { ids, action, days: opts.days, reason: opts.reason?.trim() || undefined } }),
+    'Updated',
+    ['/admin/users', '/admin/spam', '/admin/pending', '/admin/dashboard'],
+  );
+}
+
+export async function bulkContentAction(action: 'REMOVE' | 'RESTORE', ids: string[]): Promise<ActionResult> {
+  return runBulk(
+    () => adminFetch<BulkResult>('/content/bulk', { method: 'POST', body: { ids, action } }),
+    action === 'REMOVE' ? 'Removed' : 'Restored',
+    ['/admin/content', '/admin/moderation', '/admin/dashboard'],
+  );
+}
+
+export async function bulkReportsAction(action: 'DISMISS' | 'REMOVE' | 'WARN', ids: string[]): Promise<ActionResult> {
+  return run(
+    () => adminFetch('/reports/bulk-action', { method: 'POST', body: { ids, action } }),
+    `Resolved ${ids.length} report(s)`,
+    ['/admin/moderation', '/admin/dashboard', '/admin/content'],
+  );
+}
+
+export async function assignReportAction(reportId: string, toMe: boolean, myId: string): Promise<ActionResult> {
+  return run(
+    () => adminFetch(`/reports/${reportId}/assign`, { method: 'POST', body: { assigneeId: toMe ? myId : null } }),
+    toMe ? 'Report assigned to you' : 'Report released',
+    ['/admin/moderation'],
+  );
+}

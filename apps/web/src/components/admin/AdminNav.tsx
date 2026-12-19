@@ -22,6 +22,8 @@ import {
   Megaphone,
   Activity,
   Clock,
+  UserCheck,
+  ShieldAlert,
 } from 'lucide-react';
 
 export const sections = [
@@ -53,6 +55,8 @@ export const sections = [
     items: [
       { href: '/admin/content', label: 'Content', icon: Newspaper },
       { href: '/admin/moderation', label: 'Moderation', icon: Shield },
+      { href: '/admin/spam', label: 'Spam watch', icon: ShieldAlert },
+      { href: '/admin/moderators', label: 'Moderator activity', icon: UserCheck },
       { href: '/admin/tags', label: 'Tags', icon: Tags },
       { href: '/admin/duplicates', label: 'Duplicates', icon: GitMerge },
     ],

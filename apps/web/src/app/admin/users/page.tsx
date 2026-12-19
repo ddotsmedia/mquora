@@ -7,6 +7,7 @@ import { Badge, DataTable, EmptyState, PageHeader, Panel, formatDate } from '@/c
 import Pagination from '@/components/admin/Pagination';
 import SearchInput from '@/components/admin/SearchInput';
 import FilterSelect from '@/components/admin/FilterSelect';
+import BulkUsersForm from '@/components/admin/BulkUsersForm';
 
 type UserRow = {
   id: string;
@@ -63,9 +64,11 @@ export default async function UsersPage({ searchParams }: { searchParams: Promis
         </div>
 
         {res.data.length ? (
-          <DataTable head={['User', 'Role', 'Status', 'Reputation', 'Joined', '']}>
+          <BulkUsersForm actions={['BAN', 'UNBAN', 'VERIFY', 'APPROVE']}>
+          <DataTable head={['', 'User', 'Role', 'Status', 'Reputation', 'Joined', '']}>
             {res.data.map((u) => (
               <tr key={u.id} className="hover:bg-[var(--surface-2)]/60">
+                <td className="px-3 py-3"><input type="checkbox" name="ids" value={u.id} aria-label={`Select @${u.username}`} /></td>
                 <td className="px-3 py-3">
                   <p className="font-medium">{u.displayName}</p>
                   <p className="text-xs text-[var(--text-muted)]">@{u.username} · {u.email}</p>
@@ -82,6 +85,7 @@ export default async function UsersPage({ searchParams }: { searchParams: Promis
               </tr>
             ))}
           </DataTable>
+          </BulkUsersForm>
         ) : (
           <EmptyState title="No users match" description="Try a different search or role filter." />
         )}
