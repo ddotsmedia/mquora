@@ -1,5 +1,5 @@
 import { Type } from 'class-transformer';
-import { IsArray, IsBoolean, IsDefined, IsEnum, IsIn, IsInt, IsOptional, IsString, Matches, Max, MaxLength, Min } from 'class-validator';
+import { IsArray, IsBoolean, IsDefined, IsEnum, IsIn, IsISO8601, IsInt, IsOptional, IsString, Matches, Max, MaxLength, Min } from 'class-validator';
 import { ContentStatus, UserRole } from '@prisma/client';
 
 export class PageQueryDto {
@@ -122,6 +122,17 @@ export class AnnouncementDto {
   @IsOptional() @IsString() @Matches(/^\/[^\s]*$/) @MaxLength(200) link?: string;
   @IsIn(['ALL', 'STAFF', 'COMMUNITY']) audience!: 'ALL' | 'STAFF' | 'COMMUNITY';
   @IsOptional() @IsString() @MaxLength(40) communityId?: string;
+  // Optional: deliver later (ISO 8601, at most 30 days ahead).
+  @IsOptional() @IsISO8601() sendAt?: string;
+}
+
+export class SavedViewDto {
+  @IsString() @MaxLength(40) name!: string;
+  @IsString() @Matches(/^\/admin\/[^\s]*$/) @MaxLength(300) href!: string;
+}
+
+export class StaffNoteDto {
+  @IsString() @MaxLength(500) text!: string;
 }
 
 export class BadgeCreateDto {

@@ -76,6 +76,7 @@ export const sections = [
     title: 'System',
     items: [
       { href: '/admin/system', label: 'System health', icon: Activity },
+      { href: '/admin/notes', label: 'Shift notes', icon: ScrollText },
       { href: '/admin/audit', label: 'Audit log', icon: ScrollText },
       { href: '/admin/ai', label: 'Queues', icon: Layers },
       { href: '/admin/settings', label: 'Site settings', icon: Settings },
