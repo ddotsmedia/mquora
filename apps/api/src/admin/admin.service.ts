@@ -139,6 +139,66 @@ export class AdminService {
     return { days: [...buckets.values()] };
   }
 
+  // ---------- saved views and shift notes (stored in SystemSetting as JSON) ----------
+
+  private async readJsonList<T>(key: string): Promise<T[]> {
+    const row = await this.prisma.systemSetting.findUnique({ where: { key }, select: { value: true } });
+    return Array.isArray(row?.value) ? (row!.value as unknown as T[]) : [];
+  }
+
+  private async writeJsonList(key: string, list: unknown[]) {
+    const value = list as unknown as Prisma.InputJsonValue;
+    await this.prisma.systemSetting.upsert({ where: { key }, create: { key, value }, update: { value } });
+  }
+
+  async getSavedViews(actor: Actor) {
+    return { data: await this.readJsonList<{ id: string; name: string; href: string }>(`adminviews:${actor.id}`) };
+  }
+
+  async saveView(actor: Actor, dto: { name: string; href: string }) {
+    const key = `adminviews:${actor.id}`;
+    const list = await this.readJsonList<{ id: string; name: string; href: string }>(key);
+    if (list.length >= 20) throw new BadRequestException('You can keep up to 20 saved views');
+    if (dto.href.startsWith('//') || dto.href.includes('://')) throw new BadRequestException('Invalid link');
+    const entry = { id: `v_${Date.now().toString(36)}`, name: dto.name.trim().slice(0, 40), href: dto.href };
+    await this.writeJsonList(key, [...list.filter((v) => v.href !== dto.href), entry]);
+    return entry;
+  }
+
+  async deleteView(actor: Actor, id: string) {
+    const key = `adminviews:${actor.id}`;
+    const list = await this.readJsonList<{ id: string }>(key);
+    await this.writeJsonList(key, list.filter((v) => v.id !== id));
+    return { ok: true };
+  }
+
+  async getStaffNotes() {
+    const list = await this.readJsonList<{ id: string; text: string; author: string; done: boolean; createdAt: string }>('adminnotes');
+    return { data: [...list].sort((a, b) => Number(a.done) - Number(b.done) || b.createdAt.localeCompare(a.createdAt)) };
+  }
+
+  async addStaffNote(actor: Actor, text: string) {
+    const user = await this.prisma.user.findUnique({ where: { id: actor.id }, select: { username: true } });
+    const list = await this.readJsonList<{ id: string; done: boolean }>('adminnotes');
+    if (list.length >= 100) throw new BadRequestException('Too many notes. Delete finished ones first.');
+    const note = { id: `n_${Date.now().toString(36)}`, text: text.trim(), author: user?.username ?? 'staff', done: false, createdAt: new Date().toISOString() };
+    await this.writeJsonList('adminnotes', [...list, note]);
+    return note;
+  }
+
+  async toggleStaffNote(id: string) {
+    const list = await this.readJsonList<{ id: string; done: boolean }>('adminnotes');
+    if (!list.some((n) => n.id === id)) throw new NotFoundException('Note not found');
+    await this.writeJsonList('adminnotes', list.map((n) => (n.id === id ? { ...n, done: !n.done } : n)));
+    return { ok: true };
+  }
+
+  async deleteStaffNote(id: string) {
+    const list = await this.readJsonList<{ id: string }>('adminnotes');
+    await this.writeJsonList('adminnotes', list.filter((n) => n.id !== id));
+    return { ok: true };
+  }
+
   // ---------- users ----------
 
   async getUsers(opts: { q?: string; role?: UserRole; page?: number; limit?: number; pending?: boolean }) {
@@ -1104,8 +1164,74 @@ export class AdminService {
 
   // ---------- announcements ----------
 
-  async sendAnnouncement(actor: Actor, dto: { title: string; body: string; link?: string; audience: 'ALL' | 'STAFF' | 'COMMUNITY'; communityId?: string }) {
+  async sendAnnouncement(actor: Actor, dto: { title: string; body: string; link?: string; audience: 'ALL' | 'STAFF' | 'COMMUNITY'; communityId?: string; sendAt?: string }) {
     this.requireAdmin(actor);
+    if (dto.sendAt) {
+      const at = new Date(dto.sendAt).getTime();
+      if (Number.isNaN(at)) throw new BadRequestException('Invalid send time');
+      if (at > Date.now() + 30 * DAY) throw new BadRequestException('Schedule at most 30 days ahead');
+      if (at > Date.now() + 60_000) {
+        if (dto.audience === 'COMMUNITY') {
+          if (!dto.communityId) throw new BadRequestException('Choose a community');
+          const c = await this.prisma.community.findFirst({ where: { id: dto.communityId, deletedAt: null }, select: { id: true } });
+          if (!c) throw new BadRequestException('Community not found');
+        }
+        const id = `ann_${Date.now()}`;
+        const { sendAt: _sendAt, ...rest } = dto;
+        await this.audit(actor.id, 'ANNOUNCEMENT_SCHEDULED', 'ANNOUNCEMENT', id, { ...rest, title: dto.title.trim(), body: dto.body.trim(), sendAt: new Date(at).toISOString(), state: 'PENDING' });
+        return { id, scheduled: true, sendAt: new Date(at).toISOString(), recipients: 0 };
+      }
+    }
+    return this.deliverAnnouncement(actor, dto);
+  }
+
+  async getScheduledAnnouncements() {
+    const rows = await this.prisma.auditLog.findMany({
+      where: { action: 'ANNOUNCEMENT_SCHEDULED', metadata: { path: ['state'], equals: 'PENDING' } },
+      select: { id: true, metadata: true, createdAt: true, actor: { select: { username: true } } },
+      orderBy: { createdAt: 'desc' },
+      take: 50,
+    });
+    return { data: rows };
+  }
+
+  async cancelScheduledAnnouncement(actor: Actor, id: string) {
+    this.requireAdmin(actor);
+    const row = await this.prisma.auditLog.findFirst({ where: { id, action: 'ANNOUNCEMENT_SCHEDULED', metadata: { path: ['state'], equals: 'PENDING' } } });
+    if (!row) throw new NotFoundException('Not found or already sent');
+    const res = await this.prisma.auditLog.updateMany({
+      where: { id, metadata: { path: ['state'], equals: 'PENDING' } },
+      data: { metadata: { ...(row.metadata as object), state: 'CANCELLED' } as Prisma.InputJsonValue },
+    });
+    if (res.count === 0) throw new BadRequestException('Already sent');
+    await this.audit(actor.id, 'ANNOUNCEMENT_CANCEL', 'ANNOUNCEMENT', id, {});
+    return { ok: true };
+  }
+
+  // Called every minute by AnnouncementSchedulerService. Each row is claimed first so it is sent once.
+  async publishDueAnnouncements() {
+    const rows = await this.prisma.auditLog.findMany({
+      where: { action: 'ANNOUNCEMENT_SCHEDULED', metadata: { path: ['state'], equals: 'PENDING' } },
+      take: 20,
+    });
+    for (const row of rows) {
+      const m = row.metadata as { sendAt?: string; title: string; body: string; link?: string; audience: 'ALL' | 'STAFF' | 'COMMUNITY'; communityId?: string };
+      if (!m.sendAt || new Date(m.sendAt).getTime() > Date.now()) continue;
+      const claim = await this.prisma.auditLog.updateMany({
+        where: { id: row.id, metadata: { path: ['state'], equals: 'PENDING' } },
+        data: { metadata: { ...m, state: 'SENDING' } as Prisma.InputJsonValue },
+      });
+      if (claim.count === 0 || !row.actorId) continue;
+      try {
+        const res = await this.deliverAnnouncement({ id: row.actorId, role: 'ADMIN' } as Actor, { title: m.title, body: m.body, link: m.link, audience: m.audience, communityId: m.communityId });
+        await this.prisma.auditLog.update({ where: { id: row.id }, data: { metadata: { ...m, state: 'SENT', recipients: res.recipients, sentAt: new Date().toISOString() } as Prisma.InputJsonValue } });
+      } catch (e) {
+        await this.prisma.auditLog.update({ where: { id: row.id }, data: { metadata: { ...m, state: 'FAILED', error: e instanceof Error ? e.message : 'error' } as Prisma.InputJsonValue } });
+      }
+    }
+  }
+
+  private async deliverAnnouncement(actor: Actor, dto: { title: string; body: string; link?: string; audience: 'ALL' | 'STAFF' | 'COMMUNITY'; communityId?: string }) {
     const where: Prisma.UserWhereInput = { deletedAt: null };
     let communityName: string | null = null;
     if (dto.audience === 'STAFF') where.role = { in: [...STAFF_ROLES] as UserRole[] };

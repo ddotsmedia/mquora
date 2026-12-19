@@ -3,6 +3,7 @@ import { BullModule } from '@nestjs/bull';
 import { AdminService } from './admin.service';
 import { AdminController } from './admin.controller';
 import { AdminAlertsService } from './admin-alerts.service';
+import { AnnouncementSchedulerService } from './announcement-scheduler.service';
 
 @Module({
   imports: [
@@ -14,7 +15,7 @@ import { AdminAlertsService } from './admin-alerts.service';
       { name: 'build-feed' },
     ),
   ],
-  providers: [AdminService, AdminAlertsService],
+  providers: [AdminService, AdminAlertsService, AnnouncementSchedulerService],
   controllers: [AdminController],
   exports: [AdminService],
 })

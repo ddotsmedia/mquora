@@ -6,6 +6,8 @@ import { ModeratorGuard } from '../guards/moderator.guard';
 import { AdminService, Actor } from './admin.service';
 import {
   AnnouncementDto,
+  SavedViewDto,
+  StaffNoteDto,
   BadgeCreateDto,
   BadgeUserDto,
   DeleteUserDto,
@@ -292,6 +294,51 @@ export class AdminController {
   @Post('announcements')
   sendAnnouncement(@Req() req: { user: Actor }, @Body() dto: AnnouncementDto) {
     return this.admin.sendAnnouncement(this.actor(req), dto);
+  }
+
+  @Get('announcements/scheduled')
+  getScheduledAnnouncements() {
+    return this.admin.getScheduledAnnouncements();
+  }
+
+  @Post('announcements/:id/cancel')
+  cancelAnnouncement(@Req() req: { user: Actor }, @Param('id') id: string) {
+    return this.admin.cancelScheduledAnnouncement(this.actor(req), id);
+  }
+
+  @Get('views')
+  getViews(@Req() req: { user: Actor }) {
+    return this.admin.getSavedViews(this.actor(req));
+  }
+
+  @Post('views')
+  saveView(@Req() req: { user: Actor }, @Body() dto: SavedViewDto) {
+    return this.admin.saveView(this.actor(req), dto);
+  }
+
+  @Post('views/:id/delete')
+  deleteView(@Req() req: { user: Actor }, @Param('id') id: string) {
+    return this.admin.deleteView(this.actor(req), id);
+  }
+
+  @Get('notes')
+  getNotes() {
+    return this.admin.getStaffNotes();
+  }
+
+  @Post('notes')
+  addNote(@Req() req: { user: Actor }, @Body() dto: StaffNoteDto) {
+    return this.admin.addStaffNote(this.actor(req), dto.text);
+  }
+
+  @Post('notes/:id/toggle')
+  toggleNote(@Param('id') id: string) {
+    return this.admin.toggleStaffNote(id);
+  }
+
+  @Post('notes/:id/delete')
+  deleteNote(@Param('id') id: string) {
+    return this.admin.deleteStaffNote(id);
   }
 
   @Get('system')

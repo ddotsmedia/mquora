@@ -127,13 +127,14 @@ export async function deleteTagAction(id: string): Promise<ActionResult> {
 
 // ---------- announcements ----------
 
-export type AnnouncementInput = { title: string; body: string; link?: string; audience: 'ALL' | 'STAFF' | 'COMMUNITY'; communityId?: string };
+export type AnnouncementInput = { title: string; body: string; link?: string; audience: 'ALL' | 'STAFF' | 'COMMUNITY'; communityId?: string; sendAt?: string };
 
 export async function sendAnnouncementAction(input: AnnouncementInput): Promise<ActionResult> {
   try {
-    const res = await adminFetch<{ recipients: number }>('/announcements', { method: 'POST', body: input });
+    const res = await adminFetch<{ recipients: number; scheduled?: boolean; sendAt?: string }>('/announcements', { method: 'POST', body: input });
     revalidatePath('/admin/announcements', 'page');
     revalidatePath('/admin/audit', 'page');
+    if (res.scheduled) return { ok: true, message: `Scheduled for ${new Date(res.sendAt ?? input.sendAt ?? '').toLocaleString('en-GB', { timeZone: 'Asia/Dubai' })} (Gulf time)` };
     return { ok: true, message: `Announcement sent to ${res.recipients.toLocaleString()} user(s)` };
   } catch (err) {
     if (err instanceof AdminApiError) return { ok: false, message: err.message };
@@ -241,4 +242,39 @@ export async function warnUserAction(userId: string, reason: string): Promise<Ac
     'Warning sent',
     [`/admin/users/${userId}`],
   );
+}
+
+export async function cancelAnnouncementAction(id: string): Promise<ActionResult> {
+  return run(() => adminFetch(`/announcements/${id}/cancel`, { method: 'POST' }), 'Scheduled announcement cancelled', ['/admin/announcements']);
+}
+
+export type SavedView = { id: string; name: string; href: string };
+
+export async function listViewsAction(): Promise<SavedView[]> {
+  try {
+    return (await adminFetch<{ data: SavedView[] }>('/views')).data;
+  } catch (err) {
+    if (err instanceof AdminApiError) return [];
+    throw err;
+  }
+}
+
+export async function saveViewAction(name: string, href: string): Promise<ActionResult> {
+  return run(() => adminFetch('/views', { method: 'POST', body: { name, href } }), 'View saved', []);
+}
+
+export async function deleteViewAction(id: string): Promise<ActionResult> {
+  return run(() => adminFetch(`/views/${id}/delete`, { method: 'POST' }), 'View removed', []);
+}
+
+export async function addNoteAction(text: string): Promise<ActionResult> {
+  return run(() => adminFetch('/notes', { method: 'POST', body: { text } }), 'Note added', ['/admin/notes']);
+}
+
+export async function toggleNoteAction(id: string): Promise<ActionResult> {
+  return run(() => adminFetch(`/notes/${id}/toggle`, { method: 'POST' }), 'Note updated', ['/admin/notes']);
+}
+
+export async function deleteNoteAction(id: string): Promise<ActionResult> {
+  return run(() => adminFetch(`/notes/${id}/delete`, { method: 'POST' }), 'Note deleted', ['/admin/notes']);
 }
