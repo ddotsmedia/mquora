@@ -19,6 +19,7 @@ import { JwtAuthGuard } from '../guards/jwt-auth.guard';
 import { UserThrottleGuard } from '../guards/user-throttle.guard';
 import { NotificationsService } from './notifications.service';
 import { SubscribePushDto, UnsubscribePushDto, SendTestNotificationDto } from './notifications.dto';
+import { isAdminRole } from '../shared/roles';
 
 class PushTokenDto {
   // Expo push tokens look like ExponentPushToken[xxxx] or ExpoPushToken[xxxx].
@@ -109,7 +110,7 @@ export class NotificationsController {
     const requesterRole = (req.user as Record<string, unknown>).role as string;
 
     // Only allow admins to send notifications to other users
-    if (requesterId !== dto.userId && requesterRole !== 'ADMIN') {
+    if (requesterId !== dto.userId && !isAdminRole(requesterRole)) {
       throw new ForbiddenException('You can only send notifications to yourself');
     }
 

@@ -3,13 +3,13 @@ import Link from 'next/link';
 import { auth } from '@/auth';
 import AdminNav from '@/components/admin/AdminNav';
 import CommandPalette from '@/components/admin/CommandPalette';
+import { isStaffRole } from '@/lib/roles';
 
-const STAFF = ['ADMIN', 'COMMUNITY_MODERATOR'];
 
 export default async function AdminLayout({ children }: { children: React.ReactNode }) {
   const session = await auth();
   const role = session?.user?.role;
-  if (!session || !role || !STAFF.includes(role)) redirect('/login?callbackUrl=/admin/dashboard');
+  if (!session || !role || !isStaffRole(role)) redirect('/login?callbackUrl=/admin/dashboard');
   if (!session.user?.accessToken || session.error) redirect('/login?expired=1&callbackUrl=/admin/dashboard');
 
   return (
@@ -45,7 +45,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
           <div className="flex items-center gap-3">
             <CommandPalette />
             <span className="rounded-full border border-[var(--accent)]/40 bg-[var(--accent)]/10 px-3 py-1 text-xs font-medium text-[var(--accent)]">
-              {role === 'ADMIN' ? 'Admin' : 'Moderator'}
+              {role === 'SUPER_ADMIN' ? 'Super admin' : role === 'ADMIN' ? 'Admin' : 'Moderator'}
             </span>
             <Link href="/" className="text-sm text-[var(--text-secondary)] hover:text-[var(--text)]">View site →</Link>
           </div>

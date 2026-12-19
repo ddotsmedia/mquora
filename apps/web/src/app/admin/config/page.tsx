@@ -2,10 +2,11 @@ import { auth } from '@/auth';
 import { adminFetch } from '@/lib/admin-server';
 import { EmptyState, PageHeader, Panel } from '@/components/admin/ui';
 import { FlagToggle, NewFlagForm } from '@/components/admin/FlagControls';
+import { isAdminRole } from '@/lib/roles';
 
 export default async function FlagsPage() {
   const session = await auth();
-  const canEdit = session?.user?.role === 'ADMIN';
+  const canEdit = isAdminRole(session?.user?.role);
   const flags = await adminFetch<Record<string, boolean>>('/flags');
   const entries = Object.entries(flags).sort(([a], [b]) => a.localeCompare(b));
 

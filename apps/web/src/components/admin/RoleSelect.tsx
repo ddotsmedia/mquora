@@ -4,7 +4,8 @@ import { useState } from 'react';
 import ActionButton from './ActionButton';
 import { changeRoleAction } from '@/app/admin/actions';
 
-const roles = ['USER', 'TRUSTED_CONTRIBUTOR', 'VERIFIED_EXPERT', 'COMMUNITY_MODERATOR', 'ADMIN'];
+// This control is only rendered for super admins, and the server enforces that too.
+const roles = ['USER', 'TRUSTED_CONTRIBUTOR', 'VERIFIED_EXPERT', 'COMMUNITY_MODERATOR', 'ADMIN', 'SUPER_ADMIN'];
 
 export default function RoleSelect({ userId, current }: { userId: string; current: string }) {
   const [role, setRole] = useState(current);
@@ -25,7 +26,7 @@ export default function RoleSelect({ userId, current }: { userId: string; curren
         label="Save role"
         variant="primary"
         disabled={role === current}
-        confirm={role === 'ADMIN' ? 'Grant full admin access to this user?' : undefined}
+        confirm={role === 'SUPER_ADMIN' ? 'Grant super admin access? They can assign roles to others.' : role === 'ADMIN' ? 'Grant full admin access to this user?' : undefined}
         run={() => changeRoleAction(userId, role)}
       />
     </div>

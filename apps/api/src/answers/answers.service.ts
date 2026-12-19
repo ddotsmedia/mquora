@@ -6,6 +6,7 @@ import { LanguageService } from '../shared/language.service';
 import axios from 'axios';
 import { recordActivity } from '../shared/streaks';
 import { sharedPrisma } from '../shared/prisma';
+import { isAdminRole } from '../shared/roles';
 
 @Injectable()
 export class AnswersService {
@@ -178,7 +179,7 @@ export class AnswersService {
     });
     if (!answer) throw new NotFoundException('Answer not found');
     const user = await this.prisma.user.findUnique({ where: { id: userId }, select: { role: true } });
-    if (answer.post.authorId !== userId && user?.role !== 'ADMIN') throw new ForbiddenException('Only the question author can pin answers');
+    if (answer.post.authorId !== userId && !isAdminRole(user?.role)) throw new ForbiddenException('Only the question author can pin answers');
 
     await this.prisma.$transaction([
       ...(pinned ? [this.prisma.answer.updateMany({ where: { postId: answer.postId, isPinned: true }, data: { isPinned: false } })] : []),
@@ -231,7 +232,7 @@ export class AnswersService {
     });
     if (!answer) throw new NotFoundException('Answer not found');
     const user = await this.prisma.user.findUnique({ where: { id: userId }, select: { role: true } });
-    const canDecide = answer.authorId === userId || answer.post.authorId === userId || user?.role === 'ADMIN';
+    const canDecide = answer.authorId === userId || answer.post.authorId === userId || isAdminRole(user?.role);
     return { answer, canDecide };
   }
 

@@ -9,6 +9,7 @@ import slug from 'slug';
 import { customAlphabet } from 'nanoid';
 import { recordActivity } from '../shared/streaks';
 import { sharedPrisma } from '../shared/prisma';
+import { isAdminRole } from '../shared/roles';
 
 @Injectable()
 export class PostsService {
@@ -176,7 +177,7 @@ export class PostsService {
 
   private async canModerate(communityId: string | null, userId: string): Promise<boolean> {
     const user = await this.prisma.user.findUnique({ where: { id: userId }, select: { role: true } });
-    if (user?.role === 'ADMIN') return true;
+    if (isAdminRole(user?.role)) return true;
     if (!communityId) return false;
     const community = await this.prisma.community.findUnique({ where: { id: communityId }, select: { createdBy: true } });
     if (community?.createdBy === userId) return true;

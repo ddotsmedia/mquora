@@ -8,6 +8,7 @@ import { LanguageToggle, useI18n } from '@/lib/i18n';
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { Menu, X, Moon, Sun, Search, Plus } from 'lucide-react';
+import { isStaffRole } from '@/lib/roles';
 
 function NavLink({ href, children, active }: { href: string; children: React.ReactNode; active?: boolean }) {
   return (
@@ -40,7 +41,7 @@ function ThemeToggle() {
 export function Navbar() {
   const { data: session } = useSession();
   const pathname = usePathname();
-  const isStaff = ['ADMIN', 'COMMUNITY_MODERATOR'].includes(session?.user?.role ?? '');
+  const isStaff = isStaffRole(session?.user?.role);
   const [mobileOpen, setMobileOpen] = useState(false);
   const { t } = useI18n();
 

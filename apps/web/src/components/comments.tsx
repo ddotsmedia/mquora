@@ -7,12 +7,12 @@ import { toast } from 'sonner';
 import { apiFetch, ApiError } from '@/lib/api';
 import { timeAgo } from '@/lib/time-ago';
 import { ReportButton } from './report-button';
+import { STAFF_ROLES as STAFF } from '@/lib/roles';
 
 type Author = { id: string; username: string; displayName: string };
 type Reply = { id: string; body: string; createdAt: string; author: Author };
 type Comment = Reply & { replies: Reply[] };
 
-const STAFF = ['ADMIN', 'COMMUNITY_MODERATOR'];
 
 // Comments with one level of replies, for a question (postId) or an answer (answerId).
 export function Comments({ postId, answerId, initialCount = 0 }: { postId?: string; answerId?: string; initialCount?: number }) {
