@@ -6,6 +6,9 @@ import { ModeratorGuard } from '../guards/moderator.guard';
 import { AdminService, Actor } from './admin.service';
 import {
   AnnouncementDto,
+  AssignDto,
+  BulkContentDto,
+  BulkUsersDto,
   AuditQueryDto,
   BulkActionDto,
   CommunityCreateDto,
@@ -59,6 +62,27 @@ export class AdminController {
       this.admin.getUsers({ pending: true, limit: 20 }),
       this.admin.getContent({ status: 'PENDING_REVIEW' as any, limit: 20 }),
     ]).then(([users, posts]) => ({ users: users.data, userTotal: users.total, posts: posts.data, postTotal: posts.total }));
+  }
+
+  @Get('moderators')
+  getModerators(@Req() req: { user: Actor }, @Query() q: DaysQueryDto) {
+    return this.admin.getModeratorActivity(this.actor(req), q.days);
+  }
+
+  @Get('spam')
+  getSpam(@Req() req: { user: Actor }) {
+    return this.admin.getSpamCandidates(this.actor(req));
+  }
+
+  @Post('users/bulk')
+  bulkUsers(@Req() req: { user: Actor }, @Body() dto: BulkUsersDto) {
+    return this.admin.bulkUsers(this.actor(req), dto.ids, dto.action, { days: dto.days, reason: dto.reason });
+  }
+
+  @UseGuards(JwtAuthGuard, ModeratorGuard)
+  @Post('content/bulk')
+  bulkContent(@Req() req: { user: Actor }, @Body() dto: BulkContentDto) {
+    return this.admin.bulkContent(this.actor(req), dto.ids, dto.action);
   }
 
   // Declared before users/:id so "export" is not treated as an id.
@@ -140,8 +164,14 @@ export class AdminController {
 
   @UseGuards(JwtAuthGuard, ModeratorGuard)
   @Get('reports')
-  getReports(@Query() q: ReportsQueryDto) {
-    return this.admin.getReports({ status: q.status, page: q.page, limit: q.limit });
+  getReports(@Req() req: { user: Actor }, @Query() q: ReportsQueryDto) {
+    return this.admin.getReports({ status: q.status, reason: q.reason, assignee: q.assignee, actorId: req.user.id, page: q.page, limit: q.limit });
+  }
+
+  @UseGuards(JwtAuthGuard, ModeratorGuard)
+  @Post('reports/:id/assign')
+  assignReport(@Req() req: { user: Actor }, @Param('id') id: string, @Body() dto: AssignDto) {
+    return this.admin.assignReport(this.actor(req), id, dto.assigneeId ?? null);
   }
 
   @UseGuards(JwtAuthGuard, ModeratorGuard)

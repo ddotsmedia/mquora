@@ -5,6 +5,7 @@ import Pagination from '@/components/admin/Pagination';
 import SearchInput from '@/components/admin/SearchInput';
 import FilterSelect from '@/components/admin/FilterSelect';
 import ActionButton from '@/components/admin/ActionButton';
+import { BulkContentForm } from '@/components/admin/BulkContentForm';
 
 type PostRow = {
   id: string;
@@ -58,9 +59,11 @@ export default async function ContentPage({
         </div>
 
         {res.data.length ? (
-          <DataTable head={['Title', 'Author', 'Community', 'Votes', 'Answers', 'Reports', 'Status', 'Created', '']}>
+          <BulkContentForm>
+          <DataTable head={['', 'Title', 'Author', 'Community', 'Votes', 'Answers', 'Reports', 'Status', 'Created', '']}>
             {res.data.map((p) => (
               <tr key={p.id} className="hover:bg-[var(--surface-2)]/60">
+                <td className="px-3 py-3"><input type="checkbox" name="ids" value={p.id} aria-label="Select post" /></td>
                 <td className="max-w-xs px-3 py-3">
                   <p className="truncate font-medium">{p.title}</p>
                   <p className="text-xs uppercase text-[var(--text-muted)]">{p.language.toLowerCase()}</p>
@@ -89,6 +92,7 @@ export default async function ContentPage({
               </tr>
             ))}
           </DataTable>
+          </BulkContentForm>
         ) : (
           <EmptyState title="Nothing here" description="No posts match these filters." />
         )}
