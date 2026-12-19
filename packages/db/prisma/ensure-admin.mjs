@@ -24,7 +24,7 @@ async function main() {
   if (existing) {
     await prisma.user.update({
       where: { id: existing.id },
-      data: { passwordHash, role: 'ADMIN', isVerified: true, isApproved: true, deletedAt: null, bannedAt: null, bannedUntil: null },
+      data: { passwordHash, role: existing.role === 'SUPER_ADMIN' ? 'SUPER_ADMIN' : 'ADMIN', isVerified: true, isApproved: true, deletedAt: null, bannedAt: null, bannedUntil: null },
     });
     console.log(`✓ Admin updated: ${email}`);
   } else {
