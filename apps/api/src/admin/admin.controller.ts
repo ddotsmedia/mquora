@@ -172,6 +172,11 @@ export class AdminController {
     return this.admin.exportUsersCsv(this.actor(req));
   }
 
+  @Get('account/activity')
+  getMyActivity(@Req() req: { user: Actor }) {
+    return this.admin.getMyActivity(this.actor(req));
+  }
+
   @Get('security')
   getSecurity(@Req() req: { user: Actor }) {
     return this.admin.getSecurityOverview(this.actor(req));

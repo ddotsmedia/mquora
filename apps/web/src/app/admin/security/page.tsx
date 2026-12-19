@@ -36,7 +36,7 @@ export default async function SecurityPage() {
       <PageHeader
         title="Security"
         description="Two-factor sign-in for staff, sign-in activity and sessions."
-        actions={<Link href="/settings" className="rounded-lg border border-[var(--border)] px-3 py-1.5 text-sm hover:bg-[var(--surface-2)]">My two-factor settings</Link>}
+        actions={<Link href="/admin/account" className="rounded-lg border border-[var(--border)] px-3 py-1.5 text-sm hover:bg-[var(--surface-2)]">My two-factor settings</Link>}
       />
 
       <div className="grid gap-3 sm:grid-cols-3">
