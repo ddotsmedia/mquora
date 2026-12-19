@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { auth } from '@/auth';
 import AdminNav from '@/components/admin/AdminNav';
 import CommandPalette from '@/components/admin/CommandPalette';
-import SignOutButton from '@/components/admin/SignOutButton';
+import SignOutButton from '@/components/sign-out-button';
 import { isStaffRole } from '@/lib/roles';
 
 

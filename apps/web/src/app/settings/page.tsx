@@ -7,6 +7,7 @@ import { PasswordChangeForm } from '@/components/password-change-form';
 import { DigestToggle } from '@/components/digest-toggle';
 import { TwoFactorSettings } from '@/components/two-factor-settings';
 import { BlockedUsersList, type BlockedUser } from '@/components/blocked-users-list';
+import SignOutButton from '@/components/sign-out-button';
 
 export const metadata: Metadata = { title: 'Settings — askvyo', robots: { index: false } };
 export const dynamic = 'force-dynamic';
@@ -81,6 +82,7 @@ export default async function SettingsPage({
         <Link href={`/profile/${me.username}`} className="text-sm text-[var(--primary)] hover:underline">
           View profile →
         </Link>
+        <SignOutButton />
       </header>
 
       {/* Tab bar */}
