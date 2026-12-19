@@ -327,7 +327,7 @@ export class AdminController {
   }
 
   @Post('notes')
-  addNote(@Req() req: { user: Actor }, @Body() dto: StaffNoteDto) {
+  addShiftNote(@Req() req: { user: Actor }, @Body() dto: StaffNoteDto) {
     return this.admin.addStaffNote(this.actor(req), dto.text);
   }
 
