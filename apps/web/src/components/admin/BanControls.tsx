@@ -15,6 +15,7 @@ const durations = [
 
 export default function BanControls({ userId, status }: { userId: string; status: string }) {
   const [days, setDays] = useState(7);
+  const [reason, setReason] = useState('');
   if (status !== 'ACTIVE') {
     return <ActionButton label="Lift suspension" variant="primary" run={() => unbanUserAction(userId)} />;
   }
@@ -31,11 +32,18 @@ export default function BanControls({ userId, status }: { userId: string; status
           </option>
         ))}
       </select>
+      <input
+        value={reason}
+        onChange={(e) => setReason(e.target.value)}
+        maxLength={300}
+        placeholder="Reason (kept in the history)"
+        className="min-w-0 flex-1 rounded-lg border border-[var(--border)] bg-[var(--surface-2)] px-2.5 py-1.5 text-sm text-[var(--text)]"
+      />
       <ActionButton
         label="Suspend user"
         variant="danger"
         confirm="Suspend this user? They will be signed out and blocked from logging in."
-        run={() => banUserAction(userId, days)}
+        run={() => banUserAction(userId, days, reason)}
       />
     </div>
   );

@@ -34,6 +34,15 @@ export class DaysQueryDto {
 export class BanDto {
   // 0 = permanent
   @IsInt() @Min(0) @Max(3650) days!: number;
+  @IsOptional() @IsString() @MaxLength(300) reason?: string;
+}
+
+export class NoteDto {
+  @IsString() @MaxLength(1000) note!: string;
+}
+
+export class WarnDto {
+  @IsString() @MaxLength(500) reason!: string;
 }
 
 export class VerifyDto {
