@@ -58,3 +58,24 @@ export function HorizontalBars({ data, color = '#22c55e' }: { data: { name: stri
     </ResponsiveContainer>
   );
 }
+
+export type LanguagePoint = { date: string; MALAYALAM: number; ENGLISH: number; MANGLISH: number; MIXED: number };
+const LANG_COLORS = { MALAYALAM: '#22c55e', ENGLISH: '#38bdf8', MANGLISH: '#D4A017', MIXED: '#a78bfa' };
+
+export function LanguageChart({ data, height = 240 }: { data: LanguagePoint[]; height?: number }) {
+  const short = data.map((d) => ({ ...d, label: d.date.slice(5) }));
+  return (
+    <ResponsiveContainer width="100%" height={height}>
+      <AreaChart data={short} margin={{ top: 8, right: 8, left: -16, bottom: 0 }}>
+        <CartesianGrid stroke="var(--border)" strokeDasharray="3 3" vertical={false} />
+        <XAxis dataKey="label" tick={{ fill: 'var(--text-muted)', fontSize: 11 }} tickLine={false} axisLine={false} interval="preserveStartEnd" minTickGap={16} />
+        <YAxis tick={{ fill: 'var(--text-muted)', fontSize: 11 }} tickLine={false} axisLine={false} allowDecimals={false} />
+        <Tooltip contentStyle={{ background: 'var(--surface-2)', border: '1px solid var(--border)', borderRadius: 12, color: 'var(--text)' }} labelStyle={{ color: 'var(--text-secondary)' }} />
+        <Legend wrapperStyle={{ fontSize: 12, color: 'var(--text-secondary)' }} />
+        {(Object.keys(LANG_COLORS) as (keyof typeof LANG_COLORS)[]).map((k) => (
+          <Area key={k} type="monotone" stackId="1" dataKey={k} name={k[0] + k.slice(1).toLowerCase()} stroke={LANG_COLORS[k]} fill={LANG_COLORS[k]} fillOpacity={0.45} strokeWidth={1.5} />
+        ))}
+      </AreaChart>
+    </ResponsiveContainer>
+  );
+}
