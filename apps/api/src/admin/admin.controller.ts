@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, Header, Param, Patch, Post, Query, Req, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Header, NotFoundException, Param, Patch, Post, Query, Req, UseGuards } from '@nestjs/common';
 import { UserRole } from '@prisma/client';
 import { JwtAuthGuard } from '../guards/jwt-auth.guard';
 import { AdminGuard } from '../guards/admin.guard';
@@ -8,6 +8,11 @@ import {
   AnnouncementDto,
   BadgeCreateDto,
   BadgeUserDto,
+  DeleteUserDto,
+  SettingDto,
+  AssignDto,
+  BulkContentDto,
+  BulkUsersDto,
   AuditQueryDto,
   BulkActionDto,
   CommunityCreateDto,
@@ -19,6 +24,9 @@ import {
   ContentQueryDto,
   DaysQueryDto,
   FlagDto,
+  NoteDto,
+  PageQueryDto,
+  WarnDto,
   ReportsQueryDto,
   ResolveDto,
   RoleDto, VerifyDto,
@@ -85,12 +93,76 @@ export class AdminController {
     return this.admin.getSeoReport(this.actor(req));
   }
 
+  @Get('settings')
+  getSettings(@Req() req: { user: Actor }) {
+    return this.admin.getSettings(this.actor(req));
+  }
+
+  @Patch('settings')
+  setSetting(@Req() req: { user: Actor }, @Body() dto: SettingDto) {
+    return this.admin.setSetting(this.actor(req), dto.key, dto.value);
+  }
+
+  @Get('export/:kind')
+  @Header('Content-Type', 'text/csv; charset=utf-8')
+  @Header('Content-Disposition', 'attachment; filename="askvyo-export.csv"')
+  exportCsv(@Req() req: { user: Actor }, @Param('kind') kind: string) {
+    if (kind !== 'posts' && kind !== 'reports' && kind !== 'audit') throw new NotFoundException('Unknown export');
+    return this.admin.exportCsv(this.actor(req), kind);
+  }
+
+  @Post('users/:id/delete')
+  deleteUser(@Req() req: { user: Actor }, @Param('id') id: string, @Body() dto: DeleteUserDto) {
+    return this.admin.deleteUser(this.actor(req), id, dto.removeContent);
+  }
+
+  @Get('moderators')
+  getModerators(@Req() req: { user: Actor }, @Query() q: DaysQueryDto) {
+    return this.admin.getModeratorActivity(this.actor(req), q.days);
+  }
+
+  @Get('spam')
+  getSpam(@Req() req: { user: Actor }) {
+    return this.admin.getSpamCandidates(this.actor(req));
+  }
+
+  @Post('users/bulk')
+  bulkUsers(@Req() req: { user: Actor }, @Body() dto: BulkUsersDto) {
+    return this.admin.bulkUsers(this.actor(req), dto.ids, dto.action, { days: dto.days, reason: dto.reason });
+  }
+
+  @UseGuards(JwtAuthGuard, ModeratorGuard)
+  @Post('content/bulk')
+  bulkContent(@Req() req: { user: Actor }, @Body() dto: BulkContentDto) {
+    return this.admin.bulkContent(this.actor(req), dto.ids, dto.action);
+  }
+
   // Declared before users/:id so "export" is not treated as an id.
   @Get('users/export')
   @Header('Content-Type', 'text/csv; charset=utf-8')
   @Header('Content-Disposition', 'attachment; filename="askvyo-users.csv"')
   exportUsers(@Req() req: { user: Actor }) {
     return this.admin.exportUsersCsv(this.actor(req));
+  }
+
+  @Get('team')
+  getTeam(@Req() req: { user: Actor }) {
+    return this.admin.getTeam(this.actor(req));
+  }
+
+  @Get('role-history')
+  getRoleHistory(@Req() req: { user: Actor }, @Query() q: PageQueryDto) {
+    return this.admin.getRoleHistory(this.actor(req), { page: q.page, limit: q.limit });
+  }
+
+  @Post('users/:id/note')
+  addNote(@Req() req: { user: Actor }, @Param('id') id: string, @Body() dto: NoteDto) {
+    return this.admin.addUserNote(this.actor(req), id, dto.note);
+  }
+
+  @Post('users/:id/warn')
+  warn(@Req() req: { user: Actor }, @Param('id') id: string, @Body() dto: WarnDto) {
+    return this.admin.warnUser(this.actor(req), id, dto.reason);
   }
 
   @Get('users/:id')
@@ -100,7 +172,7 @@ export class AdminController {
 
   @Post('users/:id/ban')
   banUser(@Req() req: { user: Actor }, @Param('id') id: string, @Body() dto: BanDto) {
-    return this.admin.banUser(this.actor(req), id, dto.days);
+    return this.admin.banUser(this.actor(req), id, dto.days, dto.reason);
   }
 
   @Post('users/:id/unban')
@@ -144,8 +216,14 @@ export class AdminController {
 
   @UseGuards(JwtAuthGuard, ModeratorGuard)
   @Get('reports')
-  getReports(@Query() q: ReportsQueryDto) {
-    return this.admin.getReports({ status: q.status, page: q.page, limit: q.limit });
+  getReports(@Req() req: { user: Actor }, @Query() q: ReportsQueryDto) {
+    return this.admin.getReports({ status: q.status, reason: q.reason, assignee: q.assignee, actorId: req.user.id, page: q.page, limit: q.limit });
+  }
+
+  @UseGuards(JwtAuthGuard, ModeratorGuard)
+  @Post('reports/:id/assign')
+  assignReport(@Req() req: { user: Actor }, @Param('id') id: string, @Body() dto: AssignDto) {
+    return this.admin.assignReport(this.actor(req), id, dto.assigneeId ?? null);
   }
 
   @UseGuards(JwtAuthGuard, ModeratorGuard)

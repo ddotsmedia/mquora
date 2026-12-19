@@ -1,6 +1,9 @@
 import Link from 'next/link';
+import { auth } from '@/auth';
 import { adminFetch } from '@/lib/admin-server';
-import { resolveReportAction } from '../actions';
+import { assignReportAction, resolveReportAction } from '../actions';
+import { BulkReportsForm } from '@/components/admin/BulkContentForm';
+import FilterSelect from '@/components/admin/FilterSelect';
 import { Badge, EmptyState, PageHeader, Panel, formatDate } from '@/components/admin/ui';
 import Pagination from '@/components/admin/Pagination';
 import ActionButton from '@/components/admin/ActionButton';
@@ -14,7 +17,9 @@ type Report = {
   status: string;
   createdAt: string;
   reporter: { username: string };
-  target: { title?: string; snippet?: string; status?: string } | null;
+  assignedToId: string | null;
+  assignee: { username: string } | null;
+  target: { title?: string; snippet?: string; status?: string; author?: { id: string; username: string; reports: number } } | null;
 };
 
 const tabs = [
@@ -25,11 +30,21 @@ const tabs = [
 ];
 const LIMIT = 10;
 
-export default async function ModerationPage({ searchParams }: { searchParams: Promise<{ status?: string; page?: string }> }) {
+const REASONS = ['Spam', 'Abusive or hateful', 'Misinformation', 'Off-topic', 'Dangerous or illegal', 'Other'];
+
+export default async function ModerationPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ status?: string; reason?: string; assignee?: string; page?: string }>;
+}) {
   const sp = await searchParams;
+  const session = await auth();
+  const myId = session?.user?.id ?? '';
   const status = tabs.some((t) => t.value === sp.status) ? (sp.status as string) : 'PENDING';
   const page = Math.max(1, Number(sp.page) || 1);
-  const res = await adminFetch<{ data: Report[]; total: number }>('/reports', { query: { status, page, limit: LIMIT } });
+  const res = await adminFetch<{ data: Report[]; total: number }>('/reports', {
+    query: { status, reason: sp.reason, assignee: sp.assignee, page, limit: LIMIT },
+  });
   const open = status !== 'RESOLVED';
 
   return (
@@ -50,18 +65,44 @@ export default async function ModerationPage({ searchParams }: { searchParams: P
         ))}
       </div>
 
+      <div className="flex flex-wrap items-center gap-3">
+        <FilterSelect name="reason" label="Reason" options={[{ value: '', label: 'Any reason' }, ...REASONS.map((r) => ({ value: r, label: r }))]} />
+        <FilterSelect
+          name="assignee"
+          label="Assigned"
+          options={[
+            { value: '', label: 'Anyone' },
+            { value: 'me', label: 'Mine' },
+            { value: 'unassigned', label: 'Unassigned' },
+          ]}
+        />
+      </div>
+
       {res.data.length ? (
+        <BulkReportsForm>
         <div className="space-y-4">
           {res.data.map((r) => (
             <Panel key={r.id}>
               <div className="flex flex-wrap items-start justify-between gap-4">
+                {open && r.status !== 'RESOLVED' && <input type="checkbox" name="ids" value={r.id} aria-label="Select report" className="mt-1" />}
                 <div className="min-w-0 flex-1 space-y-2">
                   <div className="flex flex-wrap items-center gap-2">
                     <Badge value={r.status} />
                     <span className="rounded-full bg-[var(--surface-2)] px-2.5 py-0.5 text-xs text-[var(--text-secondary)]">{r.targetType.toLowerCase()}</span>
                     <span className="text-sm font-medium">{r.reason.replace(/_/g, ' ').toLowerCase()}</span>
                   </div>
-                  <p className="text-xs text-[var(--text-muted)]">Reported by @{r.reporter.username} · {formatDate(r.createdAt)}</p>
+                  <p className="text-xs text-[var(--text-muted)]">
+                    Reported by @{r.reporter.username} · {formatDate(r.createdAt)}
+                    {r.assignee && <> · assigned to @{r.assignee.username}</>}
+                  </p>
+                  {r.target?.author && (
+                    <p className="text-xs text-[var(--text-secondary)]">
+                      By <Link href={`/admin/users/${r.target.author.id}`} className="text-[var(--accent)] hover:underline">@{r.target.author.username}</Link>
+                      {r.target.author.reports >= 3 && (
+                        <span className="ml-2 rounded-full bg-red-500/15 px-2 py-0.5 text-red-300">repeat: {r.target.author.reports} reports</span>
+                      )}
+                    </p>
+                  )}
                   {r.details && <p className="text-sm text-[var(--text-secondary)]">“{r.details}”</p>}
                   <div className="rounded-xl border border-[var(--border)] bg-[var(--bg)]/60 p-3 text-sm">
                     {r.target ? (
@@ -78,6 +119,11 @@ export default async function ModerationPage({ searchParams }: { searchParams: P
 
                 {open && (
                   <div className="flex shrink-0 flex-col gap-2">
+                    {r.assignedToId === myId ? (
+                      <ActionButton label="Release" run={assignReportAction.bind(null, r.id, false, myId)} />
+                    ) : (
+                      <ActionButton label="Take this report" run={assignReportAction.bind(null, r.id, true, myId)} />
+                    )}
                     <ActionButton label="Dismiss" run={resolveReportAction.bind(null, r.id, 'DISMISS')} />
                     <ActionButton label="Warn & resolve" run={resolveReportAction.bind(null, r.id, 'WARN')} />
                     <ActionButton
@@ -92,13 +138,14 @@ export default async function ModerationPage({ searchParams }: { searchParams: P
             </Panel>
           ))}
         </div>
+        </BulkReportsForm>
       ) : (
         <Panel>
           <EmptyState title="Nothing in this queue" description="Reports will show up here when members flag content." />
         </Panel>
       )}
 
-      <Pagination basePath="/admin/moderation" params={{ status }} page={page} limit={LIMIT} total={res.total} />
+      <Pagination basePath="/admin/moderation" params={{ status, reason: sp.reason, assignee: sp.assignee }} page={page} limit={LIMIT} total={res.total} />
     </div>
   );
 }

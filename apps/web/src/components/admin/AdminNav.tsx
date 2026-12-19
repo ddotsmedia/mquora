@@ -24,6 +24,10 @@ import {
   Clock,
   Award,
   Search,
+  Settings,
+  UserCheck,
+  ShieldAlert,
+  ShieldCheck,
 } from 'lucide-react';
 
 export const sections = [
@@ -47,6 +51,7 @@ export const sections = [
     title: 'People',
     items: [
       { href: '/admin/users', label: 'Users', icon: Users },
+      { href: '/admin/team', label: 'Staff team', icon: ShieldCheck },
       { href: '/admin/communities', label: 'Communities', icon: Building2 },
       { href: '/admin/announcements', label: 'Announcements', icon: Megaphone },
       { href: '/admin/badges', label: 'Badges', icon: Award },
@@ -57,6 +62,8 @@ export const sections = [
     items: [
       { href: '/admin/content', label: 'Content', icon: Newspaper },
       { href: '/admin/moderation', label: 'Moderation', icon: Shield },
+      { href: '/admin/spam', label: 'Spam watch', icon: ShieldAlert },
+      { href: '/admin/moderators', label: 'Moderator activity', icon: UserCheck },
       { href: '/admin/tags', label: 'Tags', icon: Tags },
       { href: '/admin/duplicates', label: 'Duplicates', icon: GitMerge },
     ],
@@ -67,6 +74,7 @@ export const sections = [
       { href: '/admin/system', label: 'System health', icon: Activity },
       { href: '/admin/audit', label: 'Audit log', icon: ScrollText },
       { href: '/admin/ai', label: 'Queues', icon: Layers },
+      { href: '/admin/settings', label: 'Site settings', icon: Settings },
       { href: '/admin/config', label: 'Feature flags', icon: Flag },
     ],
   },

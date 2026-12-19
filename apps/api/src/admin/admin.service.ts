@@ -7,6 +7,7 @@ import { isBanned } from '../shared/ban';
 import { REFERRAL_CAP, REFERRAL_REPUTATION } from '../shared/referrals';
 import { sharedPrisma } from '../shared/prisma';
 import { isAdminRole, isSuperAdminRole, STAFF_ROLES } from '../shared/roles';
+import { SETTINGS, getSetting, saveSetting, settingDef } from '../shared/settings';
 
 export interface Actor {
   id: string;
@@ -40,8 +41,8 @@ export class AdminService {
     if (!isAdminRole(actor.role)) throw new ForbiddenException('Only admins can do this');
   }
 
-  private requireSuperAdmin(actor: Actor) {
-    if (!isSuperAdminRole(actor.role)) throw new ForbiddenException('Only super admins can change roles');
+  private requireSuperAdmin(actor: Actor, message = 'Only super admins can change roles') {
+    if (!isSuperAdminRole(actor.role)) throw new ForbiddenException(message);
   }
 
   private async loadUser(id: string) {
@@ -193,11 +194,21 @@ export class AdminService {
       take: 20,
     });
 
+    const [notes, warnings] = await Promise.all([
+      this.prisma.auditLog.findMany({
+        where: { targetType: 'USER', targetId: id, action: 'USER_NOTE' },
+        select: { id: true, metadata: true, createdAt: true, actor: { select: { username: true } } },
+        orderBy: { createdAt: 'desc' },
+        take: 20,
+      }),
+      this.prisma.auditLog.count({ where: { targetType: 'USER', targetId: id, action: 'USER_WARN' } }),
+    ]);
+
     const { bannedAt, bannedUntil, deletedAt: _d, ...rest } = user;
-    return { ...rest, bannedUntil, status: this.userStatus({ bannedAt, bannedUntil }), history };
+    return { ...rest, bannedUntil, status: this.userStatus({ bannedAt, bannedUntil }), history, notes, warnings };
   }
 
-  async banUser(actor: Actor, userId: string, days: number) {
+  async banUser(actor: Actor, userId: string, days: number, reason?: string) {
     const target = await this.loadUser(userId);
     this.assertCanModerate(actor, target);
     const bannedUntil = days > 0 ? new Date(Date.now() + days * DAY) : null;
@@ -206,7 +217,7 @@ export class AdminService {
       data: { bannedAt: new Date(), bannedUntil },
       select: { id: true, bannedAt: true, bannedUntil: true },
     });
-    await this.audit(actor.id, 'USER_BAN', 'USER', userId, { days });
+    await this.audit(actor.id, 'USER_BAN', 'USER', userId, { days, ...(reason ? { reason } : {}) });
     return updated;
   }
 
@@ -234,6 +245,77 @@ export class AdminService {
     });
     await this.audit(actor.id, 'USER_ROLE_CHANGE', 'USER', userId, { from: previous, to: role });
     return updated;
+  }
+
+  // Private staff note on a user. Stored in the audit log, so there is no schema change.
+  async addUserNote(actor: Actor, userId: string, note: string) {
+    this.requireAdmin(actor);
+    await this.loadUser(userId);
+    const text = note.trim();
+    if (!text) throw new BadRequestException('Note is empty');
+    await this.audit(actor.id, 'USER_NOTE', 'USER', userId, { note: text });
+    return { ok: true };
+  }
+
+  // Formal warning: recorded in the audit log and sent to the user as a notification.
+  async warnUser(actor: Actor, userId: string, reason: string) {
+    const target = await this.loadUser(userId);
+    this.assertCanModerate(actor, target);
+    const text = reason.trim();
+    if (!text) throw new BadRequestException('A reason is required');
+    await this.audit(actor.id, 'USER_WARN', 'USER', userId, { reason: text });
+    await this.prisma.notification
+      .create({ data: { userId, type: 'SYSTEM', title: 'Warning from the moderators', body: text, link: '/settings' } })
+      .catch(() => undefined);
+    return { ok: true };
+  }
+
+  // Staff accounts with their recent activity (admins and above).
+  async getTeam(actor: Actor) {
+    this.requireAdmin(actor);
+    const members = await this.prisma.user.findMany({
+      where: { deletedAt: null, role: { in: [...STAFF_ROLES] as UserRole[] } },
+      select: { id: true, username: true, displayName: true, email: true, role: true, bannedAt: true, bannedUntil: true, createdAt: true },
+      orderBy: [{ role: 'asc' }, { createdAt: 'asc' }],
+    });
+    const ids = members.map((m) => m.id);
+    const since = new Date(Date.now() - 30 * DAY);
+    const [sessions, actions] = await Promise.all([
+      this.prisma.session.groupBy({ by: ['userId'], where: { userId: { in: ids } }, _max: { createdAt: true } }),
+      this.prisma.auditLog.groupBy({ by: ['actorId'], where: { actorId: { in: ids }, createdAt: { gte: since } }, _count: { _all: true } }),
+    ]);
+    const lastLogin = new Map(sessions.map((x) => [x.userId, x._max.createdAt]));
+    const actionCount = new Map(actions.map((x) => [x.actorId, x._count._all]));
+    return members.map(({ bannedAt, bannedUntil, ...m }) => ({
+      ...m,
+      status: this.userStatus({ bannedAt, bannedUntil }),
+      lastLoginAt: lastLogin.get(m.id) ?? null,
+      actions30d: actionCount.get(m.id) ?? 0,
+    }));
+  }
+
+  // Who changed whose role, newest first (super admins only).
+  async getRoleHistory(actor: Actor, opts: { page?: number; limit?: number }) {
+    this.requireSuperAdmin(actor);
+    const where: Prisma.AuditLogWhereInput = { action: 'USER_ROLE_CHANGE' };
+    const [rows, total] = await this.prisma.$transaction([
+      this.prisma.auditLog.findMany({
+        where,
+        select: { id: true, targetId: true, metadata: true, createdAt: true, actor: { select: { username: true } } },
+        orderBy: { createdAt: 'desc' },
+        ...this.paging(opts.page, opts.limit),
+      }),
+      this.prisma.auditLog.count({ where }),
+    ]);
+    const targetIds = [...new Set(rows.map((r) => r.targetId).filter((x): x is string => !!x))];
+    const users = await this.prisma.user.findMany({ where: { id: { in: targetIds } }, select: { id: true, username: true } });
+    const names = new Map(users.map((u) => [u.id, u.username]));
+    return {
+      data: rows.map((r) => ({ ...r, target: r.targetId ? names.get(r.targetId) ?? null : null })),
+      total,
+      page: opts.page ?? 1,
+      limit: opts.limit ?? 20,
+    };
   }
 
   // Verified expert badge (plan: expert verification).
@@ -292,18 +374,23 @@ export class AdminService {
 
   // ---------- reports & moderation ----------
 
-  async getReports(opts: { status?: string; page?: number; limit?: number }) {
+  async getReports(opts: { status?: string; reason?: string; assignee?: string; actorId?: string; page?: number; limit?: number }) {
     const where: Prisma.ReportWhereInput = {};
     if (opts.status && opts.status !== 'ALL') where.status = opts.status as ReportStatus;
     else if (!opts.status) where.status = 'PENDING';
+    if (opts.reason) where.reason = opts.reason;
+    if (opts.assignee === 'me' && opts.actorId) where.assignedToId = opts.actorId;
+    else if (opts.assignee === 'unassigned') where.assignedToId = null;
 
     const [rows, total] = await this.prisma.$transaction([
       this.prisma.report.findMany({
         where,
         select: {
           id: true, targetType: true, targetId: true, reason: true, details: true, status: true, createdAt: true, resolvedAt: true,
+          assignedToId: true,
           reporter: { select: { username: true } },
           resolver: { select: { username: true } },
+          assignee: { select: { username: true } },
         },
         orderBy: { createdAt: 'desc' },
         ...this.paging(opts.page, opts.limit),
@@ -315,24 +402,39 @@ export class AdminService {
     const answerIds = rows.filter((r) => r.targetType === 'ANSWER').map((r) => r.targetId);
     const [posts, answers] = await Promise.all([
       postIds.length
-        ? this.prisma.post.findMany({ where: { id: { in: postIds } }, select: { id: true, title: true, body: true, status: true } })
+        ? this.prisma.post.findMany({ where: { id: { in: postIds } }, select: { id: true, title: true, body: true, status: true, authorId: true, author: { select: { username: true } } } })
         : Promise.resolve([]),
       answerIds.length
-        ? this.prisma.answer.findMany({ where: { id: { in: answerIds } }, select: { id: true, body: true, status: true } })
+        ? this.prisma.answer.findMany({ where: { id: { in: answerIds } }, select: { id: true, body: true, status: true, authorId: true, author: { select: { username: true } } } })
         : Promise.resolve([]),
     ]);
     const postMap = new Map(posts.map((p) => [p.id, p]));
     const answerMap = new Map(answers.map((a) => [a.id, a]));
 
+    // How many reports each content author has attracted in total (repeat offenders).
+    const authorIds = [...new Set([...posts.map((p) => p.authorId), ...answers.map((a) => a.authorId)])];
+    const authorCounts = new Map<string, number>(
+      await Promise.all(
+        authorIds.map(async (authorId) => {
+          const n = await this.prisma.report.count({ where: { OR: [{ post: { authorId } }, { answer: { authorId } }] } });
+          return [authorId, n] as [string, number];
+        }),
+      ),
+    );
+
     const data = rows.map((r) => {
       const snippet = (s?: string) => (s ? s.slice(0, 240) : undefined);
-      let target: { title?: string; snippet?: string; status?: string } | null = null;
+      let target: { title?: string; snippet?: string; status?: string; author?: { id: string; username: string; reports: number } } | null = null;
       if (r.targetType === 'POST') {
         const p = postMap.get(r.targetId);
-        target = p ? { title: p.title, snippet: snippet(p.body), status: p.status } : null;
+        target = p
+          ? { title: p.title, snippet: snippet(p.body), status: p.status, author: { id: p.authorId, username: p.author.username, reports: authorCounts.get(p.authorId) ?? 0 } }
+          : null;
       } else if (r.targetType === 'ANSWER') {
         const a = answerMap.get(r.targetId);
-        target = a ? { snippet: snippet(a.body), status: a.status } : null;
+        target = a
+          ? { snippet: snippet(a.body), status: a.status, author: { id: a.authorId, username: a.author.username, reports: authorCounts.get(a.authorId) ?? 0 } }
+          : null;
       }
       return { ...r, target };
     });
@@ -510,6 +612,236 @@ export class AdminService {
       }),
     ]);
     return { total, sitemapLimit: 5000, unansweredCount, unanswered, thin, emptyCommunities };
+  }
+
+  // ---------- site settings ----------
+
+  async getSettings(actor: Actor) {
+    this.requireAdmin(actor);
+    return Promise.all(SETTINGS.map(async (d) => ({ ...d, value: await getSetting<boolean | number>(d.key) })));
+  }
+
+  async setSetting(actor: Actor, key: string, value: boolean | number) {
+    this.requireSuperAdmin(actor, 'Only super admins can change site settings');
+    const def = settingDef(key);
+    if (!def) throw new BadRequestException('Unknown setting');
+    if (typeof value !== def.type) throw new BadRequestException(`Expected a ${def.type}`);
+    if (def.type === 'number') {
+      const n = value as number;
+      if (!Number.isInteger(n) || n < (def.min ?? 0) || n > (def.max ?? 1_000_000)) {
+        throw new BadRequestException(`Enter a whole number from ${def.min ?? 0} to ${def.max ?? 1_000_000}`);
+      }
+    }
+    const previous = await getSetting<boolean | number>(key);
+    await saveSetting(key, value);
+    await this.audit(actor.id, 'SETTING_SET', 'SETTING', key, { from: previous, to: value });
+    return { key, value };
+  }
+
+  // ---------- more exports ----------
+
+  async exportCsv(actor: Actor, kind: 'posts' | 'reports' | 'audit'): Promise<string> {
+    this.requireAdmin(actor);
+    // Quote every cell; neutralise spreadsheet formula injection.
+    const cell = (v: unknown) => {
+      let s = v === null || v === undefined ? '' : v instanceof Date ? v.toISOString() : typeof v === 'object' ? JSON.stringify(v) : String(v);
+      if (/^[=+\-@]/.test(s)) s = `'${s}`;
+      return `"${s.replace(/"/g, '""')}"`;
+    };
+    let head: string[];
+    let lines: string[];
+    if (kind === 'posts') {
+      const rows = await this.prisma.post.findMany({
+        where: { deletedAt: null },
+        select: { id: true, title: true, status: true, language: true, voteScore: true, answerCount: true, createdAt: true, author: { select: { username: true } }, community: { select: { slug: true } } },
+        orderBy: { createdAt: 'desc' },
+        take: 50_000,
+      });
+      head = ['id', 'title', 'status', 'language', 'votes', 'answers', 'author', 'community', 'createdAt'];
+      lines = rows.map((p) => [p.id, p.title, p.status, p.language, p.voteScore, p.answerCount, p.author.username, p.community?.slug, p.createdAt].map(cell).join(','));
+    } else if (kind === 'reports') {
+      const rows = await this.prisma.report.findMany({
+        select: { id: true, targetType: true, targetId: true, reason: true, status: true, createdAt: true, resolvedAt: true, reporter: { select: { username: true } }, resolver: { select: { username: true } } },
+        orderBy: { createdAt: 'desc' },
+        take: 50_000,
+      });
+      head = ['id', 'targetType', 'targetId', 'reason', 'status', 'reporter', 'resolvedBy', 'createdAt', 'resolvedAt'];
+      lines = rows.map((r) => [r.id, r.targetType, r.targetId, r.reason, r.status, r.reporter.username, r.resolver?.username, r.createdAt, r.resolvedAt].map(cell).join(','));
+    } else {
+      const rows = await this.prisma.auditLog.findMany({
+        select: { id: true, action: true, targetType: true, targetId: true, metadata: true, createdAt: true, actor: { select: { username: true } } },
+        orderBy: { createdAt: 'desc' },
+        take: 50_000,
+      });
+      head = ['id', 'action', 'actor', 'targetType', 'targetId', 'details', 'createdAt'];
+      lines = rows.map((a) => [a.id, a.action, a.actor?.username, a.targetType, a.targetId, a.metadata, a.createdAt].map(cell).join(','));
+    }
+    await this.audit(actor.id, `${kind.toUpperCase()}_EXPORT`, 'EXPORT', kind, { rows: lines.length });
+    return [head.join(','), ...lines].join('\n');
+  }
+
+  // ---------- danger zone ----------
+
+  // Closes an account: signs them out everywhere, blocks login, and can hide everything they posted.
+  // Rows are kept (soft delete) so reports and history still resolve; nothing is erased from the database.
+  async deleteUser(actor: Actor, userId: string, removeContent: boolean) {
+    this.requireSuperAdmin(actor, 'Only super admins can delete accounts');
+    if (actor.id === userId) throw new BadRequestException('You cannot delete your own account here');
+    const target = await this.loadUser(userId);
+    if (isSuperAdminRole(target.role)) throw new ForbiddenException('Demote a super admin before deleting the account');
+    const counts = { posts: 0, answers: 0, comments: 0 };
+    await this.prisma.$transaction(async (tx) => {
+      if (removeContent) {
+        counts.posts = (await tx.post.updateMany({ where: { authorId: userId, status: { not: 'REMOVED' } }, data: { status: 'REMOVED' } })).count;
+        counts.answers = (await tx.answer.updateMany({ where: { authorId: userId, status: { not: 'REMOVED' } }, data: { status: 'REMOVED' } })).count;
+        counts.comments = (await tx.comment.updateMany({ where: { authorId: userId, status: { not: 'REMOVED' } }, data: { status: 'REMOVED' } })).count;
+      }
+      await tx.session.deleteMany({ where: { userId } });
+      await tx.user.update({ where: { id: userId }, data: { deletedAt: new Date() } });
+    });
+    await this.audit(actor.id, 'USER_DELETE', 'USER', userId, { removeContent, ...counts });
+    return { ok: true, ...counts };
+  }
+
+  // Assign a report to a staff member (or clear it with null). A pending report moves to UNDER_REVIEW.
+  async assignReport(actor: Actor, reportId: string, assigneeId: string | null) {
+    const report = await this.prisma.report.findUnique({ where: { id: reportId }, select: { id: true, status: true } });
+    if (!report) throw new NotFoundException('Report not found');
+    if (report.status === 'RESOLVED') throw new BadRequestException('Report is already resolved');
+    if (assigneeId) {
+      const user = await this.loadUser(assigneeId);
+      if (!(STAFF_ROLES as readonly string[]).includes(user.role)) throw new BadRequestException('Reports can only be assigned to staff');
+    }
+    const status: ReportStatus = assigneeId ? 'UNDER_REVIEW' : 'PENDING';
+    await this.prisma.report.update({ where: { id: reportId }, data: { assignedToId: assigneeId, status } });
+    await this.audit(actor.id, 'REPORT_ASSIGN', 'REPORT', reportId, { assigneeId });
+    return { id: reportId, assignedToId: assigneeId, status };
+  }
+
+  // Per-moderator workload: reports resolved, how fast, and what they did. Admins only.
+  async getModeratorActivity(actor: Actor, days = 30) {
+    this.requireAdmin(actor);
+    const since = new Date(Date.now() - days * DAY);
+    const staff = await this.prisma.user.findMany({
+      where: { deletedAt: null, role: { in: [...STAFF_ROLES] as UserRole[] } },
+      select: { id: true, username: true, role: true },
+    });
+    const ids = staff.map((m) => m.id);
+    const [resolved, logs, open] = await Promise.all([
+      this.prisma.report.findMany({
+        where: { resolvedBy: { in: ids }, resolvedAt: { gte: since } },
+        select: { resolvedBy: true, createdAt: true, resolvedAt: true },
+        take: 5000,
+      }),
+      this.prisma.moderationLog.groupBy({ by: ['moderatorId', 'action'], where: { moderatorId: { in: ids }, createdAt: { gte: since } }, _count: { _all: true } }),
+      this.prisma.report.groupBy({ by: ['assignedToId'], where: { assignedToId: { in: ids }, status: { not: 'RESOLVED' } }, _count: { _all: true } }),
+    ]);
+    return staff
+      .map((m) => {
+        const mine = resolved.filter((r) => r.resolvedBy === m.id && r.resolvedAt);
+        const total = mine.reduce((sum, r) => sum + (r.resolvedAt!.getTime() - r.createdAt.getTime()), 0);
+        const byAction: Record<string, number> = {};
+        for (const l of logs) if (l.moderatorId === m.id) byAction[l.action] = l._count._all;
+        return {
+          id: m.id,
+          username: m.username,
+          role: m.role,
+          resolved: mine.length,
+          avgHours: mine.length ? Math.round((total / mine.length / 3_600_000) * 10) / 10 : null,
+          byAction,
+          assignedOpen: open.find((o) => o.assignedToId === m.id)?._count._all ?? 0,
+        };
+      })
+      .sort((a, b) => b.resolved - a.resolved);
+  }
+
+  // New accounts that look like spam: links in their first posts, a burst of posts, not yet approved.
+  async getSpamCandidates(actor: Actor) {
+    this.requireAdmin(actor);
+    const since = new Date(Date.now() - 3 * DAY);
+    const last24h = new Date(Date.now() - DAY);
+    const link = { body: { contains: 'http' } };
+    const users = await this.prisma.user.findMany({
+      where: {
+        deletedAt: null,
+        bannedAt: null,
+        createdAt: { gte: since },
+        role: 'USER',
+        OR: [{ posts: { some: link } }, { answers: { some: link } }, { posts: { some: { createdAt: { gte: last24h } } } }],
+      },
+      select: {
+        id: true, username: true, email: true, createdAt: true, isApproved: true,
+        _count: {
+          select: {
+            posts: { where: { createdAt: { gte: last24h } } },
+            answers: { where: { createdAt: { gte: last24h } } },
+          },
+        },
+      },
+      orderBy: { createdAt: 'desc' },
+      take: 100,
+    });
+    const linkCounts = await Promise.all(
+      users.map(async (u) => ({
+        id: u.id,
+        posts: await this.prisma.post.count({ where: { authorId: u.id, ...link } }),
+        answers: await this.prisma.answer.count({ where: { authorId: u.id, ...link } }),
+      })),
+    );
+    const links = new Map(linkCounts.map((l) => [l.id, l.posts + l.answers]));
+    return users
+      .map((u) => {
+        const linkItems = links.get(u.id) ?? 0;
+        const burst = u._count.posts + u._count.answers;
+        const score = linkItems * 2 + (burst >= 5 ? 3 : burst >= 3 ? 1 : 0) + (u.isApproved ? 0 : 1);
+        return {
+          id: u.id,
+          username: u.username,
+          email: u.email,
+          createdAt: u.createdAt,
+          isApproved: u.isApproved,
+          linkItems,
+          last24h: burst,
+          score,
+        };
+      })
+      .filter((u) => u.score >= 2)
+      .sort((a, b) => b.score - a.score);
+  }
+
+  // Apply one action to many users. Each user is checked on its own; failures are reported, not fatal.
+  async bulkUsers(actor: Actor, ids: string[], action: 'BAN' | 'UNBAN' | 'VERIFY' | 'APPROVE', opts: { days?: number; reason?: string } = {}) {
+    if (!ids.length) throw new BadRequestException('No users selected');
+    if (ids.length > 100) throw new BadRequestException('Select at most 100 users at a time');
+    let processed = 0;
+    const failed: { id: string; reason: string }[] = [];
+    for (const id of [...new Set(ids)]) {
+      try {
+        if (action === 'BAN') await this.banUser(actor, id, opts.days ?? 7, opts.reason);
+        else if (action === 'UNBAN') await this.unbanUser(actor, id);
+        else if (action === 'VERIFY') await this.setVerified(actor, id, true);
+        else await this.approveUser(actor, id);
+        processed++;
+      } catch (e) {
+        failed.push({ id, reason: e instanceof Error ? e.message : 'Failed' });
+      }
+    }
+    return { processed, failed };
+  }
+
+  async bulkContent(actor: Actor, ids: string[], action: 'REMOVE' | 'RESTORE') {
+    if (!ids.length) throw new BadRequestException('No posts selected');
+    if (ids.length > 100) throw new BadRequestException('Select at most 100 posts at a time');
+    let processed = 0;
+    for (const id of [...new Set(ids)]) {
+      try {
+        await this.setPostStatus(actor, id, action === 'REMOVE' ? 'REMOVED' : 'PUBLISHED');
+        processed++;
+      } catch {
+        // already gone: skip
+      }
+    }
+    return { processed, failed: [] as { id: string; reason: string }[] };
   }
 
   // ---------- communities ----------
