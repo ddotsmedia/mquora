@@ -64,6 +64,15 @@ export class SearchService {
       LIMIT ${limit + 1} OFFSET ${offset}
     `;
 
+    if (query.trim().length >= 2 && offset === 0) {
+      // Lightweight search stats for the admin Search insights page (counters only, no user data).
+      const k = query.trim().toLowerCase().slice(0, 100);
+      void this.redis.incr('search:total').catch(() => undefined);
+      void this.redis.zincrby('search:top', 1, k).catch(() => undefined);
+      void this.redis.zremrangebyrank('search:top', 0, -501).catch(() => undefined);
+      if (posts.length === 0) void this.redis.incr('search:zero:total').catch(() => undefined);
+    }
+
     if (posts.length === 0 && query.trim().length >= 2) {
       const key = query.trim().toLowerCase().slice(0, 100);
       void this.redis.zincrby('search:zero', 1, key).catch(() => undefined);

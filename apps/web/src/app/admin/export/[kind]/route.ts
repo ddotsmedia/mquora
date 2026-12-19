@@ -10,7 +10,7 @@ const ORIGIN = (process.env.API_INTERNAL_URL || process.env.NEXT_PUBLIC_API_URL 
 
 export async function GET(_req: Request, { params }: { params: Promise<{ kind: string }> }) {
   const { kind } = await params;
-  if (!['posts', 'reports', 'audit'].includes(kind)) return new Response('Not found', { status: 404 });
+  if (!['posts', 'reports', 'audit', 'summary'].includes(kind)) return new Response('Not found', { status: 404 });
   const session = await auth();
   const token = session?.user?.accessToken;
   if (!token || !isAdminRole(session?.user?.role)) return new Response('Forbidden', { status: 403 });
