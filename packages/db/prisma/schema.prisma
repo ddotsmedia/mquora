@@ -221,8 +221,11 @@ model Community {
   createdAt         DateTime  @default(now())
   updatedAt         DateTime  @updatedAt
   deletedAt         DateTime?
+  parentId          String?
 
   creator           User      @relation("creator", fields: [createdBy], references: [id])
+  parent            Community?  @relation("CommunityTree", fields: [parentId], references: [id], onDelete: SetNull)
+  children          Community[] @relation("CommunityTree")
   members           CommunityMember[]
   posts             Post[]
   invites           CommunityInvite[]
@@ -232,6 +235,7 @@ model Community {
   @@index([createdBy])
   @@index([deletedAt])
   @@index([createdAt])
+  @@index([parentId])
 }
 
 model CommunityMember {
