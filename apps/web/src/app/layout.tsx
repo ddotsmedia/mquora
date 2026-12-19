@@ -15,6 +15,8 @@ import { siteOrigin } from "@/lib/site";
 export const metadata: Metadata = {
   metadataBase: new URL(siteOrigin()),
   alternates: { types: { "application/rss+xml": "/feed.xml" } },
+  // Let search engines and AI answer engines quote pages in full, and show large images.
+  robots: { index: true, follow: true, googleBot: { index: true, follow: true, "max-snippet": -1, "max-image-preview": "large", "max-video-preview": -1 } },
   title: "askvyo — Malayalam Q&A and Knowledge Community",
   appleWebApp: { capable: true, title: "askvyo", statusBarStyle: "default" },
   description: "Malayalam Q&A for Kerala and Gulf Malayalis. Ask questions, get answers and share knowledge in Malayalam, English or Manglish.",
