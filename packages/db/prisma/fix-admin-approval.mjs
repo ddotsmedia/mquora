@@ -10,7 +10,7 @@ const prisma = new PrismaClient();
 async function main() {
   const email = process.env.ADMIN_EMAIL || 'admin@askvyo.com';
 
-  const user = await prisma.user.findFirst({ where: { email } });
+  const user = await prisma.user.findFirst({ where: { email: { equals: email, mode: 'insensitive' } } });
 
   if (!user) {
     console.error(`✗ No user found with email: ${email}`);
@@ -21,7 +21,8 @@ async function main() {
   await prisma.user.update({
     where: { id: user.id },
     data: {
-      role: 'ADMIN',
+      // never demote a super admin; promote a plain member to ADMIN
+      role: user.role === 'SUPER_ADMIN' ? 'SUPER_ADMIN' : 'ADMIN',
       isVerified: true,
       isApproved: true,
       deletedAt: null,
@@ -31,7 +32,7 @@ async function main() {
   });
 
   console.log(`✓ Admin approved: ${email} (id=${user.id})`);
-  console.log(`  role=ADMIN, isApproved=true, isVerified=true`);
+  console.log(`  role=${user.role === 'SUPER_ADMIN' ? 'SUPER_ADMIN' : 'ADMIN'}, isApproved=true, isVerified=true`);
 }
 
 main()
