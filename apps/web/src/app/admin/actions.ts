@@ -278,3 +278,11 @@ export async function toggleNoteAction(id: string): Promise<ActionResult> {
 export async function deleteNoteAction(id: string): Promise<ActionResult> {
   return run(() => adminFetch(`/notes/${id}/delete`, { method: 'POST' }), 'Note deleted', ['/admin/notes']);
 }
+
+export async function resetTwoFactorAction(userId: string): Promise<ActionResult> {
+  return run(() => adminFetch(`/users/${userId}/reset-2fa`, { method: 'POST' }), 'Two-factor sign-in reset. They were signed out and can set it up again.', ['/admin/security', '/admin/team']);
+}
+
+export async function revokeSessionsAction(userId: string): Promise<ActionResult> {
+  return run(() => adminFetch(`/users/${userId}/revoke-sessions`, { method: 'POST' }), 'Signed out of every device', ['/admin/security']);
+}

@@ -604,6 +604,81 @@ export class AdminService {
     }));
   }
 
+  // Two-factor status of every staff member, plus recent security events (admins only).
+  async getSecurityOverview(actor: Actor) {
+    this.requireAdmin(actor);
+    const members = await this.prisma.user.findMany({
+      where: { deletedAt: null, role: { in: [...STAFF_ROLES] as UserRole[] } },
+      select: { id: true, username: true, email: true, role: true, totpEnabledAt: true, totpBackupHashes: true },
+      orderBy: [{ role: 'asc' }, { createdAt: 'asc' }],
+    });
+    const ids = members.map((m) => m.id);
+    const since = new Date(Date.now() - 7 * DAY);
+    const [sessions, failures, events, required] = await Promise.all([
+      this.prisma.session.groupBy({ by: ['userId'], where: { userId: { in: ids }, expiresAt: { gt: new Date() } }, _count: { _all: true } }),
+      this.prisma.auditLog.groupBy({ by: ['targetId'], where: { action: 'LOGIN_FAILED', targetId: { in: ids }, createdAt: { gte: since } }, _count: { _all: true } }),
+      this.prisma.auditLog.findMany({
+        where: { action: { in: ['LOGIN_FAILED', 'STAFF_LOGIN', 'TWO_FACTOR_ENABLED', 'TWO_FACTOR_DISABLED', 'TWO_FACTOR_RESET', 'BACKUP_CODES_REGENERATED', 'SIGNED_OUT_EVERYWHERE', 'SESSIONS_REVOKED'] } },
+        orderBy: { createdAt: 'desc' },
+        take: 40,
+        select: { id: true, action: true, createdAt: true, metadata: true, actor: { select: { username: true } }, targetId: true },
+      }),
+      getSetting<boolean>('security.require2faForStaff'),
+    ]);
+    const sessionCount = new Map(sessions.map((x) => [x.userId, x._count._all]));
+    const failureCount = new Map(failures.map((x) => [x.targetId, x._count._all]));
+    const names = new Map(members.map((m) => [m.id, m.username]));
+    return {
+      required,
+      members: members.map((m) => ({
+        id: m.id,
+        username: m.username,
+        email: m.email,
+        role: m.role,
+        twoFactor: !!m.totpEnabledAt,
+        twoFactorSince: m.totpEnabledAt,
+        backupRemaining: m.totpBackupHashes.length,
+        activeSessions: sessionCount.get(m.id) ?? 0,
+        failedLogins7d: failureCount.get(m.id) ?? 0,
+      })),
+      events: events.map((e) => ({
+        id: e.id,
+        action: e.action,
+        at: e.createdAt,
+        actor: e.actor?.username ?? null,
+        target: e.targetId ? names.get(e.targetId) ?? null : null,
+        metadata: e.metadata,
+      })),
+      summary: {
+        staff: members.length,
+        withTwoFactor: members.filter((m) => m.totpEnabledAt).length,
+        admins: members.filter((m) => isAdminRole(m.role)).length,
+        adminsWithTwoFactor: members.filter((m) => isAdminRole(m.role) && m.totpEnabledAt).length,
+      },
+    };
+  }
+
+  // Removes someone's two-factor setup, for a locked-out admin. Super admins only; never on yourself.
+  async resetTwoFactor(actor: Actor, userId: string) {
+    this.requireSuperAdmin(actor, 'Only super admins can reset two-factor sign-in');
+    if (userId === actor.id) throw new BadRequestException('Turn off your own two-factor sign-in from your account settings');
+    const user = await this.prisma.user.findUnique({ where: { id: userId }, select: { id: true, role: true, totpEnabledAt: true } });
+    if (!user) throw new NotFoundException('User not found');
+    await this.prisma.user.update({ where: { id: userId }, data: { totpSecret: null, totpEnabledAt: null, totpLastStep: null, totpBackupHashes: [] } });
+    await this.prisma.session.deleteMany({ where: { userId } });
+    await this.audit(actor.id, 'TWO_FACTOR_RESET', 'USER', userId, {});
+    return { ok: true };
+  }
+
+  // Signs a staff member out of every device. Super admins only.
+  async revokeUserSessions(actor: Actor, userId: string) {
+    this.requireSuperAdmin(actor, 'Only super admins can sign other people out');
+    if (userId === actor.id) throw new BadRequestException('Use "Sign out everywhere" in your account settings');
+    const { count } = await this.prisma.session.deleteMany({ where: { userId } });
+    await this.audit(actor.id, 'SESSIONS_REVOKED', 'USER', userId, { sessions: count });
+    return { ok: true, sessions: count };
+  }
+
   // Who changed whose role, newest first (super admins only).
   async getRoleHistory(actor: Actor, opts: { page?: number; limit?: number }) {
     this.requireSuperAdmin(actor);

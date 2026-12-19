@@ -69,3 +69,17 @@ export const getLiveRole = cache(async (): Promise<string | undefined> => {
   }
   return session?.user?.role;
 });
+
+// Whether the signed-in staff member has two-factor on, and whether the site requires it.
+export const getTwoFactorStatus = cache(async (): Promise<{ enabled: boolean; required: boolean } | null> => {
+  const session = await auth();
+  const token = session?.user?.accessToken;
+  if (!token) return null;
+  try {
+    const res = await fetch(`${ORIGIN}/api/v1/auth/2fa/status`, { headers: { Authorization: `Bearer ${token}` }, cache: 'no-store' });
+    if (res.ok) return (await res.json()) as { enabled: boolean; required: boolean };
+  } catch {
+    // treat as unknown: do not lock anyone out because of a network blip
+  }
+  return null;
+});

@@ -8,7 +8,7 @@ import SavedViews from '@/components/admin/SavedViews';
 import { Suspense } from 'react';
 import SignOutButton from '@/components/sign-out-button';
 import { isStaffRole } from '@/lib/roles';
-import { getLiveRole } from '@/lib/admin-server';
+import { getLiveRole, getTwoFactorStatus } from '@/lib/admin-server';
 
 
 export default async function AdminLayout({ children }: { children: React.ReactNode }) {
@@ -16,6 +16,9 @@ export default async function AdminLayout({ children }: { children: React.ReactN
   const role = session ? await getLiveRole() : undefined;
   if (!session || !role || !isStaffRole(role)) redirect('/login?callbackUrl=/admin/dashboard');
   if (!session.user?.accessToken || session.error) redirect('/login?expired=1&callbackUrl=/admin/dashboard');
+
+  const tf = await getTwoFactorStatus();
+  if (tf?.required && !tf.enabled) redirect('/settings?twofactor=required');
 
   return (
     <div className="dark min-h-screen bg-[var(--bg)] text-[var(--text)]">
@@ -46,6 +49,11 @@ export default async function AdminLayout({ children }: { children: React.ReactN
             <SignOutButton />
           </div>
         </header>
+        {tf && !tf.enabled && role !== 'COMMUNITY_MODERATOR' && (
+          <div className="border-b border-amber-500/30 bg-amber-500/10 px-4 py-2 text-sm md:px-8">
+            Your account has no two-factor sign-in. <Link href="/settings" className="font-medium text-[var(--accent)] hover:underline">Set it up</Link> to protect the admin console.
+          </div>
+        )}
         <main className="mx-auto max-w-7xl px-4 pb-28 pt-6 md:px-8 md:py-8">{children}</main>
         <MobileNav />
       </div>

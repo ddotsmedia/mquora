@@ -56,6 +56,7 @@ export const sections = [
     items: [
       { href: '/admin/users', label: 'Users', icon: Users },
       { href: '/admin/team', label: 'Staff team', icon: ShieldCheck },
+      { href: '/admin/security', label: 'Security', icon: ShieldCheck },
       { href: '/admin/communities', label: 'Communities', icon: Building2 },
       { href: '/admin/announcements', label: 'Announcements', icon: Megaphone },
       { href: '/admin/badges', label: 'Badges', icon: Award },

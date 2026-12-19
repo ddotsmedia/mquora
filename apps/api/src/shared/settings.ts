@@ -38,6 +38,13 @@ export const SETTINGS: SettingDef[] = [
     min: 0,
     max: 100,
   },
+  {
+    key: 'security.require2faForStaff',
+    label: 'Require two-factor sign-in for staff',
+    description: 'When on, admins, super admins and moderators who have not turned on two-factor sign-in are sent to their account settings to set it up before they can use the admin console. Turn it on only after you have set up your own.',
+    type: 'boolean',
+    default: false,
+  },
 ];
 
 const TTL_MS = 30_000;

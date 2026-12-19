@@ -1,4 +1,4 @@
-import { Injectable, BadRequestException, ForbiddenException, ServiceUnavailableException, UnauthorizedException } from '@nestjs/common';
+import { Injectable, BadRequestException, ForbiddenException, HttpException, HttpStatus, ServiceUnavailableException, UnauthorizedException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import * as argon2 from 'argon2';
 import { createHash, randomBytes } from 'crypto';
@@ -9,6 +9,7 @@ import { decryptSecret, encryptSecret, matchTotp, newBackupCodes, newTotpSecret,
 import { sendMail } from '../shared/mailer';
 import { sharedPrisma } from '../shared/prisma';
 import { getSetting } from '../shared/settings';
+import { STAFF_ROLES } from '../shared/roles';
 
 // Refresh tokens are 256-bit random values; a fast deterministic hash is enough to look them up.
 const hashToken = (raw: string) => createHash('sha256').update(raw).digest('hex');
@@ -17,6 +18,8 @@ const ACCESS_TTL = '15m';
 const REFRESH_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 const ROTATION_GRACE_MS = 30 * 1000;
 const RESET_TTL_MS = 30 * 60 * 1000;
+const LOCK_WINDOW_MS = 15 * 60 * 1000;
+const LOCK_AFTER_FAILURES = 8;
 
 @Injectable()
 export class AuthService {
@@ -69,14 +72,39 @@ export class AuthService {
     return { pending: true, message: 'Registration successful. Your account is awaiting admin approval before you can log in.' };
   }
 
+  // Staff accounts only: failed sign-ins and sign-ins are written to the audit log, and too many
+  // failures in a short time pause sign-in for that account for a while.
+  private async securityEvent(user: { id: string; role: string }, action: string, metadata: Record<string, unknown> = {}) {
+    if (!(STAFF_ROLES as readonly string[]).includes(user.role)) return;
+    try {
+      await this.prisma.auditLog.create({ data: { actorId: user.id, action, targetType: 'USER', targetId: user.id, metadata: metadata as object } });
+    } catch {
+      // never block sign-in on a log write
+    }
+  }
+
+  private async assertNotLocked(user: { id: string; role: string }) {
+    if (!(STAFF_ROLES as readonly string[]).includes(user.role)) return;
+    const failures = await this.prisma.auditLog.count({
+      where: { action: 'LOGIN_FAILED', targetId: user.id, createdAt: { gte: new Date(Date.now() - LOCK_WINDOW_MS) } },
+    });
+    if (failures >= LOCK_AFTER_FAILURES) {
+      throw new HttpException('Too many failed sign-in attempts. Try again in 15 minutes.', HttpStatus.TOO_MANY_REQUESTS);
+    }
+  }
+
   async login(dto: LoginDto) {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const user = await (this.prisma as any).user.findUnique({ where: { email: dto.email } }) as any;
     if (!user || !user.passwordHash) throw new UnauthorizedException('Invalid credentials');
     if (user.deletedAt) throw new UnauthorizedException('Account deleted');
+    await this.assertNotLocked(user);
 
     const valid = await argon2.verify(user.passwordHash, dto.password);
-    if (!valid) throw new UnauthorizedException('Invalid credentials');
+    if (!valid) {
+      await this.securityEvent(user, 'LOGIN_FAILED', { reason: 'password' });
+      throw new UnauthorizedException('Invalid credentials');
+    }
     if (!user.isApproved) throw new ForbiddenException('Your account is pending admin approval. You will be notified once approved.');
     if (isBanned(user)) {
       const until = user.bannedUntil ? ` until ${user.bannedUntil.toISOString().slice(0, 10)}` : ' permanently';
@@ -86,8 +114,12 @@ export class AuthService {
     if (user.totpEnabledAt) {
       const code = (dto.totp ?? '').trim();
       if (!code) throw new UnauthorizedException('TWO_FACTOR_REQUIRED');
-      if (!(await this.consumeSecondFactor(user, code))) throw new UnauthorizedException('INVALID_TWO_FACTOR_CODE');
+      if (!(await this.consumeSecondFactor(user, code))) {
+        await this.securityEvent(user, 'LOGIN_FAILED', { reason: 'two_factor' });
+        throw new UnauthorizedException('INVALID_TWO_FACTOR_CODE');
+      }
     }
+    await this.securityEvent(user, 'STAFF_LOGIN', { twoFactor: !!user.totpEnabledAt });
 
     const tokens = await this.generateTokens(user.id);
     return {
@@ -128,8 +160,14 @@ export class AuthService {
 
   async twoFactorStatus(userId: string) {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const user = await (this.prisma as any).user.findUnique({ where: { id: userId }, select: { totpEnabledAt: true } });
-    return { enabled: !!user?.totpEnabledAt };
+    const user = await (this.prisma as any).user.findUnique({ where: { id: userId }, select: { totpEnabledAt: true, totpBackupHashes: true, role: true } });
+    const staff = !!user && (STAFF_ROLES as readonly string[]).includes(user.role);
+    return {
+      enabled: !!user?.totpEnabledAt,
+      backupRemaining: (user?.totpBackupHashes ?? []).length as number,
+      required: staff && (await getSetting<boolean>('security.require2faForStaff')),
+      staff,
+    };
   }
 
   async twoFactorSetup(userId: string) {
@@ -167,6 +205,7 @@ export class AuthService {
         totpBackupHashes: backupCodes.map((c) => hashToken(normalizeBackupCode(c))),
       },
     });
+    await this.securityEventById(userId, 'TWO_FACTOR_ENABLED');
     return { enabled: true, backupCodes };
   }
 
@@ -184,8 +223,43 @@ export class AuthService {
       where: { id: userId },
       data: { totpSecret: null, totpEnabledAt: null, totpLastStep: null, totpBackupHashes: [] },
     });
+    await this.securityEventById(userId, 'TWO_FACTOR_DISABLED');
     return { enabled: false };
   }
+
+  private async securityEventById(userId: string, action: string, metadata: Record<string, unknown> = {}) {
+    const u = await this.prisma.user.findUnique({ where: { id: userId }, select: { id: true, role: true } });
+    if (u) await this.securityEvent(u, action, metadata);
+  }
+
+  // Replaces the backup codes with a fresh set. Needs the password and a current authenticator code.
+  async twoFactorRegenerate(userId: string, password: string, code: string) {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const user = await (this.prisma as any).user.findUnique({ where: { id: userId } });
+    if (!user?.totpEnabledAt) throw new BadRequestException('Two-factor sign-in is not on');
+    if (!user.passwordHash || !(await argon2.verify(user.passwordHash, password ?? ''))) {
+      throw new UnauthorizedException('Password is incorrect');
+    }
+    if (!/^\d{6}$/.test(String(code ?? '').trim())) throw new BadRequestException('Enter the 6-digit code from your authenticator app');
+    if (!(await this.consumeSecondFactor(user, String(code).trim()))) {
+      throw new UnauthorizedException('Authentication code is incorrect');
+    }
+    const backupCodes = newBackupCodes();
+    await this.prisma.user.update({
+      where: { id: userId },
+      data: { totpBackupHashes: backupCodes.map((c) => hashToken(normalizeBackupCode(c))) },
+    });
+    await this.securityEventById(userId, 'BACKUP_CODES_REGENERATED');
+    return { backupCodes };
+  }
+
+  // Signs the user out of every device, this one included.
+  async signOutEverywhere(userId: string) {
+    const { count } = await this.prisma.session.deleteMany({ where: { userId } });
+    await this.securityEventById(userId, 'SIGNED_OUT_EVERYWHERE', { sessions: count });
+    return { ok: true, sessions: count };
+  }
+
 
   // Issues a new access token for a valid refresh token. The refresh token is not rotated, so
   // concurrent server renders that refresh at the same time all succeed.

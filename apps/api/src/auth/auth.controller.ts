@@ -134,6 +134,23 @@ export class AuthController {
     return this.authService.twoFactorDisable((req.user as Record<string, unknown>).id as string, body?.password ?? '', body?.code ?? '');
   }
 
+  @Post('2fa/backup-codes')
+  @UseGuards(JwtAuthGuard)
+  @Throttle({ default: { limit: 10, ttl: 900000 } })
+  @HttpCode(200)
+  async twoFactorBackupCodes(@Body() body: { password?: string; code?: string }, @Req() req: Request) {
+    return this.authService.twoFactorRegenerate((req.user as Record<string, unknown>).id as string, body?.password ?? '', body?.code ?? '');
+  }
+
+  @Post('sessions/revoke-all')
+  @UseGuards(JwtAuthGuard)
+  @HttpCode(200)
+  async signOutEverywhere(@Req() req: Request, @Res({ passthrough: true }) res: Response) {
+    const out = await this.authService.signOutEverywhere((req.user as Record<string, unknown>).id as string);
+    res.clearCookie('refreshToken');
+    return out;
+  }
+
   @Get('health')
   health() {
     return { status: 'ok' };

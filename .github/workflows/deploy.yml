@@ -124,6 +124,13 @@ jobs:
             _is=$(printf 'askvyo-internal:%s' "$_ns" | sha256sum | cut -d' ' -f1)
             printf 'INTERNAL_API_SECRET=%s\n' "$_is" >> .deploy/prod.env
           fi
+          # Key that encrypts two-factor secrets at rest (32 bytes, base64). Derived from NEXTAUTH_SECRET
+          # unless PROD_ENV sets TOTP_ENCRYPTION_KEY explicitly. It must stay stable across deploys.
+          if ! grep -q '^TOTP_ENCRYPTION_KEY=.\+' .deploy/prod.env; then
+            if [ -z "$_ns" ]; then echo "NEXTAUTH_SECRET is required"; exit 1; fi
+            _tk=$(printf 'askvyo-totp:%s' "$_ns" | openssl dgst -sha256 -binary | base64 -w0)
+            printf 'TOTP_ENCRYPTION_KEY=%s\n' "$_tk" >> .deploy/prod.env
+          fi
           # Public domain (repo variable PUBLIC_DOMAIN, e.g. askvyo.com) overrides the URL settings in PROD_ENV.
           if [ -n "$PUBLIC_DOMAIN" ]; then
             {
