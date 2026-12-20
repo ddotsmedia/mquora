@@ -11,6 +11,7 @@ import { alertAdmins } from '../shared/admin-alert';
 import { sharedPrisma } from '../shared/prisma';
 import { getSetting } from '../shared/settings';
 import { STAFF_ROLES } from '../shared/roles';
+import { REREGISTER_AFTER_DAYS } from '../shared/registration';
 
 // Refresh tokens are 256-bit random values; a fast deterministic hash is enough to look them up.
 const hashToken = (raw: string) => createHash('sha256').update(raw).digest('hex');
@@ -31,9 +32,17 @@ export class AuthService {
   async register(dto: RegisterDto) {
     const existing = await this.prisma.user.findFirst({
       where: { OR: [{ email: dto.email }, { username: dto.username }] },
+      select: { id: true, email: true, username: true, isApproved: true, deletedAt: true },
     });
-    // Same response whether or not the account exists, so registration cannot be used to enumerate accounts.
-    if (existing) {
+    // A rejected registration can be sent again after a waiting period. Before that, and for any other
+    // existing account, the response is the same, so registration cannot be used to enumerate accounts.
+    const rejectedLongAgo =
+      existing &&
+      existing.email === dto.email &&
+      !existing.isApproved &&
+      existing.deletedAt &&
+      Date.now() - existing.deletedAt.getTime() >= REREGISTER_AFTER_DAYS * 24 * 60 * 60 * 1000;
+    if (existing && !rejectedLongAgo) {
       return { pending: true, message: 'Registration successful. Your account is awaiting admin approval before you can log in.' };
     }
 
@@ -43,19 +52,33 @@ export class AuthService {
       ? await this.prisma.user.findUnique({ where: { referralCode: String(dto.ref) }, select: { id: true } })
       : null;
     const requireApproval = await getSetting<boolean>('registration.requireApproval');
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const user = await (this.prisma as any).user.create({
-      data: {
-        email: dto.email,
-        displayName: dto.displayName,
-        username: dto.username,
-        passwordHash,
-        isApproved: !requireApproval,
-        profile: { create: {} },
-        ...(referrer ? { referredById: referrer.id } : {}),
-      },
-      select: { id: true, email: true, username: true, role: true, displayName: true },
-    }) as { id: string; email: string; username: string; role: string; displayName: string };
+    let user: { id: string; email: string; username: string; role: string; displayName: string };
+    if (existing && rejectedLongAgo) {
+      // Re-open the rejected row: it still owns this email. Keep the old username if the new one is taken.
+      const taken = dto.username !== existing.username
+        ? await this.prisma.user.findFirst({ where: { username: dto.username, id: { not: existing.id } }, select: { id: true } })
+        : null;
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      user = await (this.prisma as any).user.update({
+        where: { id: existing.id },
+        data: { displayName: dto.displayName, username: taken ? existing.username : dto.username, passwordHash, deletedAt: null, isApproved: !requireApproval },
+        select: { id: true, email: true, username: true, role: true, displayName: true },
+      });
+    } else {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      user = await (this.prisma as any).user.create({
+        data: {
+          email: dto.email,
+          displayName: dto.displayName,
+          username: dto.username,
+          passwordHash,
+          isApproved: !requireApproval,
+          profile: { create: {} },
+          ...(referrer ? { referredById: referrer.id } : {}),
+        },
+        select: { id: true, email: true, username: true, role: true, displayName: true },
+      });
+    }
 
     // Notify admins about new registration
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -107,7 +130,7 @@ export class AuthService {
       await this.securityEvent(user, 'LOGIN_FAILED', { reason: 'password' });
       throw new UnauthorizedException('Invalid credentials');
     }
-    if (!user.isApproved) throw new ForbiddenException('Your account is pending admin approval. You will be notified once approved.');
+    if (!user.isApproved) throw new ForbiddenException('Your account is awaiting admin approval. Please try again later.');
     if (isBanned(user)) {
       const until = user.bannedUntil ? ` until ${user.bannedUntil.toISOString().slice(0, 10)}` : ' permanently';
       throw new ForbiddenException(`Account is suspended${until}`);
@@ -388,7 +411,7 @@ export class AuthService {
       }).catch(() => undefined);
       void alertAdmins('New user registration', `${dto.name} (@${username}) signed up with ${dto.provider}${requireApproval ? ' and is awaiting approval' : ''}`, `/admin/users/${user!.id}`);
       if (!user!.isApproved) {
-        throw new ForbiddenException('Your account is pending admin approval. You will be notified once approved.');
+        throw new ForbiddenException('Your account is awaiting admin approval. Please try again later.');
       }
     } else {
       // An account created with a password has no proof the signer owns the email. Linking a social
@@ -410,7 +433,7 @@ export class AuthService {
       }
       // Pending accounts must still be approved by an admin, whichever provider they sign in with.
       if (!user.isApproved) {
-        throw new ForbiddenException('Your account is pending admin approval. You will be notified once approved.');
+        throw new ForbiddenException('Your account is awaiting admin approval. Please try again later.');
       }
     }
 

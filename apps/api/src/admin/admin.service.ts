@@ -5,9 +5,12 @@ import { Queue } from 'bull';
 import Redis from 'ioredis';
 import { isBanned } from '../shared/ban';
 import { REFERRAL_CAP, REFERRAL_REPUTATION } from '../shared/referrals';
+import { pingIndexNow } from '../shared/indexnow';
 import { sharedPrisma } from '../shared/prisma';
+import { noticeUser } from '../shared/user-notice';
 import { isAdminRole, isSuperAdminRole, STAFF_ROLES } from '../shared/roles';
 import { SETTINGS, getSetting, saveSetting, settingDef } from '../shared/settings';
+import { REREGISTER_AFTER_DAYS } from '../shared/registration';
 
 export interface Actor {
   id: string;
@@ -768,9 +771,26 @@ export class AdminService {
   async setPostStatus(actor: Actor, postId: string, status: 'REMOVED' | 'PUBLISHED') {
     const post = await this.prisma.post.findFirst({ where: { id: postId, deletedAt: null }, select: { id: true, status: true } });
     if (!post) throw new NotFoundException('Post not found');
-    const updated = await this.prisma.post.update({ where: { id: postId }, data: { status }, select: { id: true, status: true } });
+    const updated = await this.prisma.post.update({
+      where: { id: postId },
+      data: { status },
+      select: { id: true, status: true, title: true, seoSlug: true, authorId: true, author: { select: { email: true } } },
+    });
     await this.audit(actor.id, status === 'REMOVED' ? 'CONTENT_REMOVE' : 'CONTENT_RESTORE', 'POST', postId, { from: post.status });
-    return updated;
+    // A question that was waiting for review gets a decision notice. Other removals and restores stay quiet.
+    if (post.status === 'PENDING_REVIEW') {
+      if (status === 'PUBLISHED') this.announcePublished(updated);
+      else {
+        void noticeUser({
+          userId: updated.authorId,
+          email: updated.author?.email,
+          title: 'Your question was not published',
+          body: `Your question "${updated.title}" was not approved, so it will not appear on askvyo. You can ask a new question any time. നിങ്ങളുടെ ചോദ്യം പ്രസിദ്ധീകരിച്ചിട്ടില്ല.`,
+          link: '/ask',
+        });
+      }
+    }
+    return { id: updated.id, status: updated.status };
   }
 
   // ---------- reports & moderation ----------
@@ -1733,20 +1753,39 @@ export class AdminService {
 
   // ── Approval ─────────────────────────────────────────────────────────────
 
+  // A waiting question went live: tell the author and let search engines know.
+  private announcePublished(post: { title: string; seoSlug: string; authorId: string; author?: { email: string } | null }) {
+    void noticeUser({
+      userId: post.authorId,
+      email: post.author?.email,
+      title: 'Your question is now published',
+      body: `Your question "${post.title}" was approved and is now live on askvyo. നിങ്ങളുടെ ചോദ്യം ഇപ്പോൾ പ്രസിദ്ധീകരിച്ചു.`,
+      link: `/q/${post.seoSlug}`,
+    });
+    void pingIndexNow(post.seoSlug).catch(() => undefined);
+  }
+
   async approveUser(actor: Actor, userId: string) {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const user = await (this.prisma as any).user.update({
       where: { id: userId },
       data: { isApproved: true },
-      select: { id: true, username: true, displayName: true },
-    }) as { id: string; username: string; displayName: string };
+      select: { id: true, username: true, displayName: true, email: true },
+    }) as { id: string; username: string; displayName: string; email: string };
     await this.an.updateMany({
       where: { type: 'USER_REGISTRATION', relatedUserId: userId, isRead: false },
       data: { isRead: true },
     });
     await this.creditReferrer(userId);
     await this.audit(actor.id, 'USER_APPROVED', 'USER', userId, { username: user.username });
-    return { success: true, user };
+    void noticeUser({
+      userId,
+      email: user.email,
+      title: 'Your askvyo account is approved',
+      body: 'Welcome to askvyo! Your account is approved and you can sign in now. നിങ്ങളുടെ അക്കൗണ്ട് അംഗീകരിച്ചു, ഇപ്പോൾ ലോഗിൻ ചെയ്യാം.',
+      link: '/login',
+    });
+    return { success: true, user: { id: user.id, username: user.username, displayName: user.displayName } };
   }
 
   // Credits the referrer once, when the referred account is approved, up to REFERRAL_CAP accounts.
@@ -1764,12 +1803,19 @@ export class AdminService {
   }
 
   async rejectUser(actor: Actor, userId: string) {
-    await this.prisma.user.update({ where: { id: userId }, data: { deletedAt: new Date() } });
+    const user = await this.prisma.user.update({ where: { id: userId }, data: { deletedAt: new Date() }, select: { email: true } });
     await this.an.updateMany({
       where: { type: 'USER_REGISTRATION', relatedUserId: userId, isRead: false },
       data: { isRead: true },
     });
     await this.audit(actor.id, 'USER_REJECTED', 'USER', userId, {});
+    void noticeUser({
+      userId,
+      email: user.email,
+      inApp: false,
+      title: 'Your askvyo registration was not approved',
+      body: `We could not approve your registration. You can register again after ${REREGISTER_AFTER_DAYS} days. നിങ്ങളുടെ രജിസ്ട്രേഷൻ അംഗീകരിക്കാൻ കഴിഞ്ഞില്ല; ${REREGISTER_AFTER_DAYS} ദിവസത്തിനു ശേഷം വീണ്ടും രജിസ്റ്റർ ചെയ്യാം.`,
+    });
     return { success: true };
   }
 
@@ -1777,14 +1823,15 @@ export class AdminService {
     const post = await this.prisma.post.update({
       where: { id: postId },
       data: { status: 'PUBLISHED' },
-      select: { id: true, title: true },
+      select: { id: true, title: true, seoSlug: true, authorId: true, author: { select: { email: true } } },
     });
     await this.an.updateMany({
       where: { type: 'NEW_QUESTION', relatedPostId: postId, isRead: false },
       data: { isRead: true },
     });
     await this.audit(actor.id, 'CONTENT_APPROVED', 'POST', postId, { title: post.title });
-    return { success: true, post };
+    this.announcePublished(post);
+    return { success: true, post: { id: post.id, title: post.title } };
   }
 
   // Duplicate questions management

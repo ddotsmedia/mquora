@@ -34,6 +34,7 @@ import { LockQuestionButton } from '@/components/lock-question-button';
 
 interface Post {
   id: string;
+  status?: string;
   isLocked?: boolean;
   lockReason?: string | null;
   mergedInto?: { seoSlug: string; title: string } | null;
@@ -111,6 +112,7 @@ export async function generateMetadata({
       title: `${post.title.length > 50 ? post.title.slice(0, 50).trimEnd() + '…' : post.title} — askvyo`,
       description: desc,
       alternates: { canonical: `/q/${post.seoSlug}` },
+      ...(post.status && post.status !== 'PUBLISHED' ? { robots: { index: false, follow: false } } : {}),
       openGraph: {
         title: post.title,
         description: desc,
@@ -208,6 +210,15 @@ export default async function PostPage({ params, searchParams }: { params: Promi
       )}
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbLd).replace(/</g, '\\u003c') }} />
       <VisitTracker postId={post.id} />
+      {post.status && post.status !== 'PUBLISHED' && (
+        <div role="status" className="mt-4 rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-sm text-foreground">
+          <p className="font-semibold">Waiting for review</p>
+          <p className="text-[var(--text-muted)]">
+            Only you can see this question for now. It goes live once an admin approves it, and we will tell you when that happens. Please do not share the link yet.
+          </p>
+          <p lang="ml" className="text-[var(--text-muted)]">അഡ്മിൻ അംഗീകരിക്കുന്നതുവരെ ഈ ചോദ്യം നിങ്ങൾക്ക് മാത്രമേ കാണാൻ കഴിയൂ.</p>
+        </div>
+      )}
       <article className="p-4 sm:p-6">
         <div className="mb-4 flex items-center gap-2 flex-wrap">
           <LanguageBadge language={post.language} />

@@ -12,6 +12,7 @@ import { recordActivity } from '../shared/streaks';
 import { sharedPrisma } from '../shared/prisma';
 import { getSetting } from '../shared/settings';
 import { isAdminRole, STAFF_ROLES } from '../shared/roles';
+import { pingIndexNow } from '../shared/indexnow';
 
 @Injectable()
 export class PostsService {
@@ -707,26 +708,8 @@ export class PostsService {
     return 'PENDING_REVIEW';
   }
 
-  private async pingIndexNow(seoSlug: string): Promise<void> {
-    const siteUrl = process.env.SITE_URL || process.env.NEXTAUTH_URL || process.env.NEXT_PUBLIC_API_URL?.replace('/api', '');
-    const key = process.env.INDEXNOW_KEY;
-    if (!siteUrl || !key) return;
-
-    const url = `${siteUrl}/q/${seoSlug}`;
-    const host = new URL(siteUrl).host;
-
-    // Ping both Bing and Yandex IndexNow endpoints
-    const endpoints = [
-      'https://www.bing.com/indexnow',
-      'https://yandex.com/indexnow',
-    ];
-
-    for (const endpoint of endpoints) {
-      await fetch(`${endpoint}?url=${encodeURIComponent(url)}&key=${encodeURIComponent(key)}`, {
-        method: 'GET',
-        headers: { host },
-      }).catch(() => undefined);
-    }
+  private pingIndexNow(seoSlug: string): Promise<void> {
+    return pingIndexNow(seoSlug);
   }
 
   async getTrendingTopics(limit = 5) {
