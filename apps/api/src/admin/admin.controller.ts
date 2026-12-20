@@ -88,10 +88,12 @@ export class AdminController {
 
   @UseGuards(JwtAuthGuard, ModeratorGuard)
   @Get('pending')
-  getPending() {
+  getPending(@Query('limit') limitRaw?: string) {
+    // The page asks for more with a bigger limit (20 by default, 100 at most).
+    const limit = Math.min(Math.max(parseInt(limitRaw ?? '', 10) || 20, 1), 100);
     return Promise.all([
-      this.admin.getUsers({ pending: true, limit: 20 }),
-      this.admin.getContent({ status: 'PENDING_REVIEW' as any, limit: 20 }),
+      this.admin.getUsers({ pending: true, limit }),
+      this.admin.getContent({ status: 'PENDING_REVIEW' as any, limit }),
     ]).then(([users, posts]) => ({ users: users.data, userTotal: users.total, posts: posts.data, postTotal: posts.total }));
   }
 
