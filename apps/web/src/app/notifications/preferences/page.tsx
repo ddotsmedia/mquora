@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { revalidatePath } from 'next/cache';
 import { userFetch } from '@/lib/session-api';
+import { NotificationToggle } from '@/components/NotificationToggle';
 
 export const metadata: Metadata = { title: 'Notification settings — askvyo', robots: { index: false } };
 export const dynamic = 'force-dynamic';
@@ -41,6 +42,12 @@ export default async function NotificationPreferencesPage() {
       <Link href="/notifications" className="text-sm text-[var(--primary)] hover:underline">← Back to notifications</Link>
       <h1 className="mt-3 text-2xl font-bold text-[var(--text)]">Notification settings</h1>
       <p className="mt-1 text-sm text-[var(--text-secondary)]">Choose which notifications you receive in your notification list.</p>
+
+      <section className="mt-6 rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4">
+        <p className="font-medium text-[var(--text)]">Phone and browser alerts</p>
+        <p className="mb-3 text-sm text-[var(--text-secondary)]">Get a push alert for new answers to questions you follow, even when askvyo is closed. On iPhone, add askvyo to your Home Screen first.</p>
+        <NotificationToggle />
+      </section>
 
       <ul className="mt-6 divide-y divide-[var(--border)] rounded-xl border border-[var(--border)] bg-[var(--surface)]">
         {data.map((p) => {

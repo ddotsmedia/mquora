@@ -248,7 +248,8 @@ export class NotificationsService {
   async getPreferences(userId: string) {
     const rows = await this.prisma.notificationPreference.findMany({ where: { userId }, select: { type: true, enabled: true } });
     const map = new Map(rows.map((r) => [r.type as string, r.enabled]));
-    return { data: NOTIF_TYPES.map((t) => ({ type: t, enabled: map.get(t) ?? true, locked: LOCKED_TYPES.includes(t) })) };
+    // VOTE and MENTION are not sent yet, so they are not offered as settings.
+    return { data: NOTIF_TYPES.filter((t) => t !== 'VOTE' && t !== 'MENTION').map((t) => ({ type: t, enabled: map.get(t) ?? true, locked: LOCKED_TYPES.includes(t) })) };
   }
 
   async setPreference(userId: string, type: string, enabled: boolean) {

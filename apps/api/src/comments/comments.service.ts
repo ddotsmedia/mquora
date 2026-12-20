@@ -1,6 +1,7 @@
 import { Injectable, BadRequestException, ForbiddenException, NotFoundException } from '@nestjs/common';
 import { sharedPrisma } from '../shared/prisma';
 import { isAdminRole } from '../shared/roles';
+import { typeEnabled } from '../shared/notif-pref';
 
 const AUTHOR = { select: { id: true, username: true, displayName: true } } as const;
 const LIVE = { status: 'PUBLISHED' as const, deletedAt: null };
@@ -62,7 +63,7 @@ export class CommentsService {
 
     // Notify the reply's parent author, or else the content owner (never yourself).
     const notifyId = parentAuthorId ?? ownerId;
-    if (notifyId !== authorId) {
+    if (notifyId !== authorId && (await typeEnabled(notifyId, 'COMMENT'))) {
       await this.prisma.notification
         .create({
           data: {

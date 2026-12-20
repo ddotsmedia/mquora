@@ -8,6 +8,7 @@ import { recordActivity } from '../shared/streaks';
 import { sharedPrisma } from '../shared/prisma';
 import { isAdminRole } from '../shared/roles';
 import { getVapidKeys } from '../shared/vapid';
+import { typeEnabled } from '../shared/notif-pref';
 
 @Injectable()
 export class AnswersService {
@@ -70,10 +71,10 @@ export class AnswersService {
         .catch(() => undefined);
     }
 
-    // Send web push notifications to subscribers
-    if (subscriberIds.length) {
+    // Web push goes to everyone who follows or subscribed to the question and turned push on (answers not opted out).
+    if (uniqueUserIds.length) {
       const subscriptions = await this.prisma.notificationSubscription.findMany({
-        where: { userId: { in: subscriberIds.filter((id) => !optedOut.has(id)) }, isActive: true },
+        where: { userId: { in: uniqueUserIds }, isActive: true },
         select: { endpoint: true, p256dh: true, auth: true },
         take: 1000,
       });
@@ -164,11 +165,13 @@ export class AnswersService {
         : [
             this.prisma.reputationEvent.create({ data: { userId: answer.authorId, event: 'ANSWER_ACCEPTED', delta: 25, sourceId: answerId } }),
             this.prisma.user.update({ where: { id: answer.authorId }, data: { reputationScore: { increment: 25 } } }),
-            this.prisma.notification.create({
-              data: { userId: answer.authorId, type: 'ANSWER', title: 'Your answer was accepted ✓', body: answer.post.title.slice(0, 140), link: `/q/${answer.post.seoSlug}` },
-            }),
           ]),
     ]);
+    if (!selfAccept && (await typeEnabled(answer.authorId, 'ANSWER'))) {
+      await this.prisma.notification
+        .create({ data: { userId: answer.authorId, type: 'ANSWER', title: 'Your answer was accepted ✓', body: answer.post.title.slice(0, 140), link: `/q/${answer.post.seoSlug}` } })
+        .catch(() => undefined);
+    }
     return { accepted: true };
   }
 
