@@ -4,6 +4,7 @@ import { adminFetch, getLiveRole, getTwoFactorStatus } from '@/lib/admin-server'
 import { Badge, DataTable, EmptyState, PageHeader, Panel, formatDate } from '@/components/admin/ui';
 import { TwoFactorSettings } from '@/components/two-factor-settings';
 import { PasswordChangeForm } from '@/components/password-change-form';
+import { NotificationToggle } from '@/components/NotificationToggle';
 
 type Activity = { id: string; action: string; at: string; metadata: Record<string, unknown> | null }[];
 
@@ -30,6 +31,13 @@ export default async function AccountPage() {
   return (
     <div className="space-y-6">
       <PageHeader title="My account" description="Your sign-in details and security settings." />
+
+      <Panel title="Phone alerts">
+        <p className="mb-3 text-sm text-[var(--text-secondary)]">
+          Turn this on in the browser you use on your phone. You get an alert when a new user registers, a question needs review or content is reported, even when the admin page is closed. Do it on each device you want alerts on.
+        </p>
+        <NotificationToggle />
+      </Panel>
 
       <Panel title="You">
         <dl className="grid gap-4 text-sm sm:grid-cols-3">

@@ -51,7 +51,9 @@ self.addEventListener('notificationclick', (event) => {
   event.notification.close();
 
   const data = event.notification.data || {};
-  const url = data.seoSlug
+  const url = typeof data.url === 'string' && data.url.startsWith('/') && !data.url.startsWith('//')
+    ? data.url
+    : data.seoSlug
     ? `/q/${data.seoSlug}`
     : data.postId
       ? `/q/${data.postId}`

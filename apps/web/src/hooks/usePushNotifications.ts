@@ -3,6 +3,7 @@
 import { useEffect, useState, useCallback } from 'react';
 import { useSession } from 'next-auth/react';
 import { createApiUrl } from '@/lib/api';
+import { getVapidPublicKey } from '@/lib/vapid-key';
 
 interface UsePushNotificationsReturn {
   isSupported: boolean;
@@ -80,8 +81,7 @@ export function usePushNotifications(): UsePushNotificationsReturn {
     let subscription = await registration.pushManager.getSubscription();
 
     if (!subscription) {
-      const vapidKey = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY;
-      if (!vapidKey) throw new Error('VAPID key not configured');
+      const vapidKey = await getVapidPublicKey();
 
       subscription = await registration.pushManager.subscribe({
         userVisibleOnly: true,

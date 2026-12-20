@@ -1,3 +1,4 @@
+import { alertAdmins } from '../shared/admin-alert';
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectQueue } from '@nestjs/bull';
 import { Queue } from 'bull';
@@ -83,6 +84,7 @@ export class PostsService {
           relatedPostId: post.id,
         },
       }).catch(() => undefined);
+      void alertAdmins('New question pending review', `"${post.title}" is awaiting approval`, `/admin/content?id=${post.id}`);
     }
 
     await this.embeddingQueue.add(
@@ -654,6 +656,7 @@ export class PostsService {
             relatedPostId: post.id,
           },
         }).catch(() => undefined);
+        void alertAdmins('New question pending review', `"${post.title}" is awaiting approval`, `/admin/content?id=${post.id}`);
       }
     }
     return published;
