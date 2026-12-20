@@ -7,6 +7,7 @@ import { FollowTopicButton } from '@/components/follow-topic-button';
 import { DocumentLanguage } from '@/components/document-language';
 import { pageLang } from '@/lib/lang';
 import { siteOrigin } from '@/lib/site';
+import { keywordsForTopic } from '@/lib/seo-keywords';
 
 export const dynamic = 'force-dynamic';
 
@@ -26,12 +27,13 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
   const { slug } = await params;
   const tag = await load(slug).catch(() => null);
   if (!tag) return { title: 'Topic not found' };
-  const description = `${tag.postCount} Malayalam questions about ${tag.name}, answered by Kerala and Gulf Malayalis on askvyo.`;
+  const description = `${tag.postCount} Malayalam questions about ${tag.name}, answered by Kerala and Gulf Malayalis on askvyo. Ask your own question in Malayalam, English or Manglish.`;
   return {
-    title: `#${tag.name} questions — askvyo`,
+    title: `#${tag.name} questions in Malayalam — askvyo`,
     description,
+    keywords: keywordsForTopic(tag.slug, tag.name),
     alternates: { canonical: `/t/${tag.slug}` },
-    openGraph: { title: `#${tag.name} questions — askvyo`, description, type: 'website', url: `/t/${tag.slug}`, siteName: 'askvyo' },
+    openGraph: { title: `#${tag.name} questions in Malayalam — askvyo`, description, type: 'website', url: `/t/${tag.slug}`, siteName: 'askvyo' },
     twitter: { card: 'summary', title: `#${tag.name} questions on askvyo`, description },
   };
 }
