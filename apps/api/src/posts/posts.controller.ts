@@ -128,7 +128,8 @@ export class PostsController {
 
   // Rate-limited: trigram scan is expensive; 20 req/min prevents DoS.
   @Post('search')
-  @Throttle({ default: { limit: 20, ttl: 60000 } })
+  @UseGuards(UserThrottleGuard)
+  @Throttle({ default: { limit: 30, ttl: 60000 } })
   async search(
     @Body() body: { query: string; limit?: number; offset?: number; communityId?: string },
   ) {

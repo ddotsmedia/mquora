@@ -1,12 +1,15 @@
 import { Controller, Post, Delete, Get, Body, Param, Query, UseGuards, Req } from '@nestjs/common';
 import { Request } from 'express';
+import { Throttle } from '@nestjs/throttler';
 import { JwtAuthGuard } from '../guards/jwt-auth.guard';
+import { UserThrottleGuard } from '../guards/user-throttle.guard';
 import { VotesService } from './votes.service';
 
 const uid = (req: Request) => (req.user as { id: string }).id;
 
 @Controller('api/v1/votes')
-@UseGuards(JwtAuthGuard)
+@UseGuards(JwtAuthGuard, UserThrottleGuard)
+@Throttle({ default: { limit: 60, ttl: 60000 } }) // 60 votes a minute per member
 export class VotesController {
   constructor(private votesService: VotesService) {}
 

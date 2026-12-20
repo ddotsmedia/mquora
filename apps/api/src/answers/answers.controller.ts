@@ -1,6 +1,8 @@
 import { Controller, Get, Post, Patch, Delete, Body, Param, Query, UseGuards, Req } from '@nestjs/common'; // Query still used by findByPost
 import { Request } from 'express';
+import { Throttle } from '@nestjs/throttler';
 import { JwtAuthGuard } from '../guards/jwt-auth.guard';
+import { UserThrottleGuard } from '../guards/user-throttle.guard';
 import { OptionalJwtGuard } from '../guards/optional-jwt.guard';
 import { AnswersService } from './answers.service';
 import { CreateAnswerDto, VoteAnswerDto } from './dto/create-answer.dto';
@@ -60,7 +62,8 @@ export class AnswersController {
   }
 
   @Post('posts/:postId/answers')
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(JwtAuthGuard, UserThrottleGuard)
+  @Throttle({ default: { limit: 10, ttl: 60000 } }) // anti-spam: 10 answers a minute
   async create(@Param('postId') postId: string, @Body() dto: CreateAnswerDto, @Req() req: Request) {
     const authorId = (req.user as Record<string, unknown>).id as string;
     return this.answersService.create(postId, dto, authorId);

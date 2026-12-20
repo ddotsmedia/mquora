@@ -9,9 +9,10 @@ import { UserThrottleGuard } from '../guards/user-throttle.guard';
 export class SearchController {
   constructor(private searchService: SearchService) {}
 
-  // Public but rate-limited: trigram scan is CPU-heavy; 20 req/min per IP prevents DoS.
+  // Public but rate-limited: trigram scan is CPU-heavy; 30 req/min per IP prevents DoS.
   @Get()
-  @Throttle({ default: { limit: 20, ttl: 60000 } })
+  @UseGuards(UserThrottleGuard)
+  @Throttle({ default: { limit: 30, ttl: 60000 } })
   async search(
     @Query('q') q: string,
     @Query('type') type?: string,
@@ -39,9 +40,10 @@ export class SearchController {
     });
   }
 
-  // Public but rate-limited: 30 req/min per IP.
+  // Public but rate-limited: 60 req/min per IP (typing triggers several calls).
   @Get('suggest')
-  @Throttle({ default: { limit: 30, ttl: 60000 } })
+  @UseGuards(UserThrottleGuard)
+  @Throttle({ default: { limit: 60, ttl: 60000 } })
   async suggest(@Query('q') q: string) {
     return this.searchService.suggest(q);
   }
