@@ -132,9 +132,11 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
   ],
   pages: { signIn: '/login' },
   callbacks: {
-    async signIn({ user, account }) {
+    async signIn({ user, account, profile }) {
       // OAuth providers: exchange the NextAuth user for real API tokens
       if (account?.provider && account.provider !== 'credentials') {
+        // Only trust a Google address Google itself has verified; otherwise someone could claim another person's email.
+        if (account.provider === 'google' && (profile as { email_verified?: boolean } | undefined)?.email_verified !== true) return false;
         try {
           const res = await fetch(`${API}/api/v1/auth/oauth-signin`, {
             method: 'POST',

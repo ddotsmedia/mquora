@@ -12,6 +12,7 @@ import { sharedPrisma } from '../shared/prisma';
 import { getSetting } from '../shared/settings';
 import { STAFF_ROLES } from '../shared/roles';
 import { REREGISTER_AFTER_DAYS } from '../shared/registration';
+import { normalizeEmail, emailEquals } from '../shared/email';
 
 // Refresh tokens are 256-bit random values; a fast deterministic hash is enough to look them up.
 const hashToken = (raw: string) => createHash('sha256').update(raw).digest('hex');
@@ -29,16 +30,17 @@ export class AuthService {
 
   constructor(private jwtService: JwtService) {}
 
-  async register(dto: RegisterDto) {
+  async register(input: RegisterDto) {
+    const dto = { ...input, email: normalizeEmail(input.email) };
     const existing = await this.prisma.user.findFirst({
-      where: { OR: [{ email: dto.email }, { username: dto.username }] },
+      where: { OR: [{ email: emailEquals(dto.email) }, { username: dto.username }] },
       select: { id: true, email: true, username: true, isApproved: true, deletedAt: true },
     });
     // A rejected registration can be sent again after a waiting period. Before that, and for any other
     // existing account, the response is the same, so registration cannot be used to enumerate accounts.
     const rejectedLongAgo =
       existing &&
-      existing.email === dto.email &&
+      normalizeEmail(existing.email) === dto.email &&
       !existing.isApproved &&
       existing.deletedAt &&
       Date.now() - existing.deletedAt.getTime() >= REREGISTER_AFTER_DAYS * 24 * 60 * 60 * 1000;
@@ -120,7 +122,7 @@ export class AuthService {
 
   async login(dto: LoginDto) {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const user = await (this.prisma as any).user.findUnique({ where: { email: dto.email } }) as any;
+    const user = await (this.prisma as any).user.findFirst({ where: { email: emailEquals(dto.email) } }) as any;
     if (!user || !user.passwordHash) throw new UnauthorizedException('Invalid credentials');
     if (user.deletedAt) throw new UnauthorizedException('Account deleted');
     await this.assertNotLocked(user);
@@ -318,7 +320,7 @@ export class AuthService {
   // Emails a single-use reset link. Always returns normally so the response never reveals whether the account exists.
   async requestPasswordReset(email: string): Promise<void> {
     const user = await this.prisma.user.findFirst({
-      where: { email, deletedAt: null, isApproved: true, NOT: { passwordHash: null } },
+      where: { email: emailEquals(email), deletedAt: null, isApproved: true, NOT: { passwordHash: null } },
       select: { id: true, email: true, displayName: true },
     });
     if (!user) return;
@@ -376,10 +378,12 @@ export class AuthService {
 
   /** Called by NextAuth after a Google (or other OAuth) sign-in.
    *  Creates the user on first visit; returns tokens like a normal login. */
-  async oauthSignin(dto: { email: string; name: string; image?: string; provider: string }) {
+  async oauthSignin(input: { email: string; name: string; image?: string; provider: string }) {
+    const dto = { ...input, email: normalizeEmail(input.email) };
+    if (!dto.email) throw new UnauthorizedException('No email from provider');
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    let user = await (this.prisma as any).user.findUnique({
-      where: { email: dto.email },
+    let user = await (this.prisma as any).user.findFirst({
+      where: { email: emailEquals(dto.email) },
     }) as { id: string; email: string; username: string; displayName: string; role: string; deletedAt: Date | null; bannedAt: Date | null; bannedUntil: Date | null; isApproved: boolean } & { passwordHash?: string | null } | null;
 
     if (!user) {
