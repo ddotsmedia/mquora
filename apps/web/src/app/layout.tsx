@@ -12,16 +12,18 @@ import { Providers } from "@/components/providers";
 import { GoogleOneTap } from "@/components/google-one-tap";
 import "./globals.css";
 import { siteOrigin } from "@/lib/site";
+import { ALL_TOPIC_KEYWORDS } from "@/lib/seo-keywords";
 
 export const metadata: Metadata = {
   metadataBase: new URL(siteOrigin()),
   alternates: { types: { "application/rss+xml": "/feed.xml" } },
   // Let search engines and AI answer engines quote pages in full, and show large images.
   robots: { index: true, follow: true, googleBot: { index: true, follow: true, "max-snippet": -1, "max-image-preview": "large", "max-video-preview": -1 } },
-  title: "askvyo — Malayalam Q&A and Knowledge Community",
+  title: "askvyo — Malayalam Q&A (മലയാളം ചോദ്യോത്തരം) Community",
   appleWebApp: { capable: true, title: "askvyo", statusBarStyle: "default" },
-  description: "Malayalam Q&A for Kerala and Gulf Malayalis. Ask questions, get answers and share knowledge in Malayalam, English or Manglish.",
+  description: "Ask questions in Malayalam, get answers from Kerala and Gulf Malayalis. NORKA, PSC, Gulf jobs, health, farming and more — in Malayalam, English or Manglish.",
   keywords: [
+    ...ALL_TOPIC_KEYWORDS,
     'Malayalam Q&A', 'Malayalam questions', 'Malayalam questions and answers', 'Malayalam Q&A community',
     'Kerala questions', 'UAE Malayalam questions', 'Gulf Malayali Q&A', 'NRI questions Malayalam',
     'askvyo', 'Kerala knowledge community', 'ചോദ്യങ്ങൾ', 'ചോദ്യോത്തരം', 'Malayalam answers', 'Kerala community',
