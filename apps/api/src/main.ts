@@ -8,6 +8,9 @@ async function bootstrap() {
   const app = await NestFactory.create(AppModule);
 
   app.getHttpAdapter().getInstance().disable('x-powered-by');
+  // Behind Caddy (one hop): req.ip is the visitor's address from X-Forwarded-For, which Caddy sets itself.
+  // Rate limits are keyed on it. Without this every visitor would look like the proxy and share one limit.
+  app.getHttpAdapter().getInstance().set('trust proxy', 1);
   app.use((_req: express.Request, res: express.Response, next: express.NextFunction) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('X-Frame-Options', 'DENY');

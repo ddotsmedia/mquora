@@ -1,7 +1,9 @@
 import { Controller, Get, Post, Patch, Delete, Body, Param, Query, UseGuards, Req } from '@nestjs/common';
 // Routes: POST :id/invites (member creates link), GET invites/:token (public preview), POST invites/:token/accept
 import { Request } from 'express';
+import { Throttle } from '@nestjs/throttler';
 import { JwtAuthGuard } from '../guards/jwt-auth.guard';
+import { UserThrottleGuard } from '../guards/user-throttle.guard';
 import { CommunitiesService } from './communities.service';
 import { CreateCommunityDto } from './create-community.dto';
 
@@ -54,7 +56,8 @@ export class CommunitiesController {
   }
 
   @Post(':id/join-requests')
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(JwtAuthGuard, UserThrottleGuard)
+  @Throttle({ default: { limit: 10, ttl: 60000 } })
   async requestJoin(@Param('id') id: string, @Req() req: Request) {
     const userId = (req.user as Record<string, unknown>).id as string;
     return this.communitiesService.requestJoin(id, userId);

@@ -3,6 +3,7 @@ import { assertInternalSecret } from '../shared/internal-secret';
 import { Response, Request } from 'express';
 import { Throttle } from '@nestjs/throttler';
 import { JwtAuthGuard } from '../guards/jwt-auth.guard';
+import { UserThrottleGuard } from '../guards/user-throttle.guard';
 import { EmailThrottleGuard } from '../guards/email-throttle.guard';
 import { verifyTurnstile } from '../shared/turnstile';
 import { AuthService } from './auth.service';
@@ -89,7 +90,8 @@ export class AuthController {
   @Post('password-reset/request')
   @UseGuards(EmailThrottleGuard)
   // Per-email: 5 attempts per 15 min (EmailThrottleGuard above).
-  // Per-IP: 10 attempts per hour prevents enumeration across many addresses from one IP.
+  // Per email: 10 requests an hour. (The reset page calls this from the web server, so an IP key would be shared.)
+  @UseGuards(EmailThrottleGuard)
   @Throttle({ default: { limit: 10, ttl: 3600000 } })
   @HttpCode(200)
   async requestPasswordReset(@Body() dto: ForgotPasswordDto) {
@@ -112,14 +114,14 @@ export class AuthController {
   }
 
   @Post('2fa/setup')
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(JwtAuthGuard, UserThrottleGuard)
   @Throttle({ default: { limit: 10, ttl: 900000 } })
   async twoFactorSetup(@Req() req: Request) {
     return this.authService.twoFactorSetup((req.user as Record<string, unknown>).id as string);
   }
 
   @Post('2fa/enable')
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(JwtAuthGuard, UserThrottleGuard)
   @Throttle({ default: { limit: 10, ttl: 900000 } })
   @HttpCode(200)
   async twoFactorEnable(@Body() body: { code?: string }, @Req() req: Request) {
@@ -127,7 +129,7 @@ export class AuthController {
   }
 
   @Post('2fa/disable')
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(JwtAuthGuard, UserThrottleGuard)
   @Throttle({ default: { limit: 10, ttl: 900000 } })
   @HttpCode(200)
   async twoFactorDisable(@Body() body: { password?: string; code?: string }, @Req() req: Request) {
@@ -135,7 +137,7 @@ export class AuthController {
   }
 
   @Post('2fa/backup-codes')
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(JwtAuthGuard, UserThrottleGuard)
   @Throttle({ default: { limit: 10, ttl: 900000 } })
   @HttpCode(200)
   async twoFactorBackupCodes(@Body() body: { password?: string; code?: string }, @Req() req: Request) {

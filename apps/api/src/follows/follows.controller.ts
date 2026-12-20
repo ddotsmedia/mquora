@@ -1,7 +1,9 @@
 import { Controller, Post, Delete, Get, Body, Param, Query, UseGuards, Req } from '@nestjs/common';
 import { Request } from 'express';
 import { IsString, MinLength } from 'class-validator';
+import { Throttle } from '@nestjs/throttler';
 import { JwtAuthGuard } from '../guards/jwt-auth.guard';
+import { UserThrottleGuard } from '../guards/user-throttle.guard';
 import { FollowsService } from './follows.service';
 
 class FollowDto {
@@ -31,7 +33,8 @@ export class FollowsController {
   }
 
   @Post('follows')
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(JwtAuthGuard, UserThrottleGuard)
+  @Throttle({ default: { limit: 30, ttl: 60000 } })
   async follow(@Body() dto: FollowDto, @Req() req: Request) {
     return this.followsService.follow(uid(req), dto.followingId);
   }
