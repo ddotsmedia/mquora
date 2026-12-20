@@ -7,6 +7,7 @@ import axios from 'axios';
 import { recordActivity } from '../shared/streaks';
 import { sharedPrisma } from '../shared/prisma';
 import { isAdminRole } from '../shared/roles';
+import { getVapidKeys } from '../shared/vapid';
 
 @Injectable()
 export class AnswersService {
@@ -322,16 +323,10 @@ export class AnswersService {
   ) {
     try {
       const webpush = (await import('web-push')).default;
-      const vapidPublicKey = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY;
-      const vapidPrivateKey = process.env.VAPID_PRIVATE_KEY;
+      const keys = getVapidKeys();
+      if (!keys) return;
 
-      if (!vapidPublicKey || !vapidPrivateKey) return;
-
-      webpush.setVapidDetails(
-        process.env.VAPID_SUBJECT || 'mailto:support@askvyo.com',
-        vapidPublicKey,
-        vapidPrivateKey,
-      );
+      webpush.setVapidDetails(keys.subject, keys.publicKey, keys.privateKey);
 
       const payload = JSON.stringify({
         title: 'New answer to your subscription',

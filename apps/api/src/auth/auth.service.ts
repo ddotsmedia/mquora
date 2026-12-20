@@ -7,6 +7,7 @@ import { LoginDto } from '../dto/login.dto';
 import { isBanned } from '../shared/ban';
 import { decryptSecret, encryptSecret, matchTotp, newBackupCodes, newTotpSecret, normalizeBackupCode, otpauthUri } from './totp';
 import { sendMail } from '../shared/mailer';
+import { alertAdmins } from '../shared/admin-alert';
 import { sharedPrisma } from '../shared/prisma';
 import { getSetting } from '../shared/settings';
 import { STAFF_ROLES } from '../shared/roles';
@@ -67,6 +68,7 @@ export class AuthService {
         relatedUserId: user.id,
       },
     });
+    void alertAdmins('New user registration', `${dto.displayName} (@${dto.username}) registered${requireApproval ? ' and is awaiting approval' : ''}`, `/admin/users/${user.id}`);
 
     if (!requireApproval) return { pending: false, message: 'Registration successful. You can log in now.' };
     return { pending: true, message: 'Registration successful. Your account is awaiting admin approval before you can log in.' };
@@ -384,6 +386,7 @@ export class AuthService {
           relatedUserId: user!.id,
         },
       }).catch(() => undefined);
+      void alertAdmins('New user registration', `${dto.name} (@${username}) signed up with ${dto.provider}${requireApproval ? ' and is awaiting approval' : ''}`, `/admin/users/${user!.id}`);
       if (!user!.isApproved) {
         throw new ForbiddenException('Your account is pending admin approval. You will be notified once approved.');
       }

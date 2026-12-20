@@ -1,3 +1,4 @@
+import { alertAdmins } from '../shared/admin-alert';
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { ModerationAction, ReportStatus } from '@prisma/client';
 import { NotificationsService } from '../notifications/notifications.service';
@@ -61,6 +62,7 @@ export class ModerationService {
           link: '/admin/moderation?status=PENDING',
         },
       });
+      void alertAdmins(reportCount === 1 ? 'New content report' : 'Content needs review', `${reportCount} report${reportCount === 1 ? '' : 's'} on a ${targetType.toLowerCase()}: ${reason}`, '/admin/moderation?status=PENDING');
     }
 
     return report;

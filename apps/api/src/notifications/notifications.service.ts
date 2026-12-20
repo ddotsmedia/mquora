@@ -2,6 +2,7 @@ import { Injectable, BadRequestException, InternalServerErrorException } from '@
 import { SubscribePushDto, UnsubscribePushDto, SendTestNotificationDto, PushNotificationPayload } from './notifications.dto';
 import * as webpush from 'web-push';
 import { sharedPrisma } from '../shared/prisma';
+import { getVapidKeys } from '../shared/vapid';
 
 const NOTIF_TYPES = ['VOTE', 'ANSWER', 'COMMENT', 'FOLLOW', 'MENTION', 'MODERATION', 'SYSTEM', 'SEARCH'];
 const LOCKED_TYPES = ['MODERATION', 'SYSTEM'];
@@ -11,12 +12,9 @@ export class NotificationsService {
   private prisma = sharedPrisma;
 
   constructor() {
-    if (process.env.VAPID_PUBLIC_KEY && process.env.VAPID_PRIVATE_KEY) {
-      webpush.setVapidDetails(
-        process.env.VAPID_SUBJECT || 'mailto:support@askvyo.com',
-        process.env.VAPID_PUBLIC_KEY,
-        process.env.VAPID_PRIVATE_KEY,
-      );
+    const keys = getVapidKeys();
+    if (keys) {
+      webpush.setVapidDetails(keys.subject, keys.publicKey, keys.privateKey);
     } else {
       console.warn('VAPID keys not configured — push notifications disabled');
     }

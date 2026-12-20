@@ -20,6 +20,7 @@ import { UserThrottleGuard } from '../guards/user-throttle.guard';
 import { NotificationsService } from './notifications.service';
 import { SubscribePushDto, UnsubscribePushDto, SendTestNotificationDto } from './notifications.dto';
 import { isAdminRole } from '../shared/roles';
+import { getVapidKeys } from '../shared/vapid';
 
 class PushTokenDto {
   // Expo push tokens look like ExponentPushToken[xxxx] or ExpoPushToken[xxxx].
@@ -76,6 +77,12 @@ export class NotificationsController {
   async unsubscribe(@Body() dto: UnsubscribePushDto, @Req() req: Request) {
     const userId = (req.user as Record<string, unknown>).id as string;
     return this.notificationsService.unsubscribeFromPush(userId, dto);
+  }
+
+  // The public half of the push key. It is public by design; the browser needs it to subscribe.
+  @Get('vapid-key')
+  vapidKey() {
+    return { key: getVapidKeys()?.publicKey ?? null };
   }
 
   @Get('preferences')

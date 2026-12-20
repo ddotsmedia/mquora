@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { useSession } from 'next-auth/react';
 import { createApiUrl } from '@/lib/api';
+import { getVapidPublicKey } from '@/lib/vapid-key';
 
 interface NotificationToggleProps {
   onToggle?: (enabled: boolean) => void;
@@ -106,10 +107,7 @@ export function NotificationToggle({ onToggle }: NotificationToggleProps) {
 
       if (!subscription) {
         // Get VAPID public key from environment
-        const vapidPublicKey = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY;
-        if (!vapidPublicKey) {
-          throw new Error('VAPID public key not configured');
-        }
+        const vapidPublicKey = await getVapidPublicKey();
 
         subscription = await registration.pushManager.subscribe({
           userVisibleOnly: true,
