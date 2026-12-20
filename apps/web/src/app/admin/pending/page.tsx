@@ -32,6 +32,11 @@ export default function PendingPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
+  const [limit, setLimit] = useState(20);
+  const [armed, setArmed] = useState<string | null>(null);
+  const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
+  const [pickedUsers, setPickedUsers] = useState<Set<string>>(new Set());
+  const [pickedPosts, setPickedPosts] = useState<Set<string>>(new Set());
   const { data: session, status } = useSession();
   const token = session?.user?.accessToken;
 
@@ -43,11 +48,10 @@ export default function PendingPage() {
       setLoading(false);
       return;
     }
-    setLoading(true);
     setError(null);
     try {
       const data = await apiFetch<{ users: PendingUser[]; posts: PendingPost[]; userTotal: number; postTotal: number }>(
-        '/api/v1/admin/pending',
+        `/api/v1/admin/pending?limit=${limit}`,
         { headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(15000) },
       );
       setUsers(data.users ?? []);
@@ -63,28 +67,63 @@ export default function PendingPage() {
     } finally {
       setLoading(false);
     }
-  }, [token, status]);
+  }, [token, status, limit]);
 
   useEffect(() => { load(); }, [load]);
 
-  const userAction = async (id: string, action: 'approve' | 'reject') => {
-    if (!window.confirm(action === 'approve' ? 'Approve this user?' : 'Reject and delete this user?')) return;
+  // An armed button disarms itself after a few seconds.
+  useEffect(() => {
+    if (!armed) return;
+    const t = setTimeout(() => setArmed(null), 4000);
+    return () => clearTimeout(t);
+  }, [armed]);
+
+  const auth = { headers: { Authorization: `Bearer ${token}` } };
+  const userPath = (id: string, action: 'approve' | 'reject') => `/api/v1/admin/users/${id}/${action}`;
+  const postPath = (id: string, action: 'approve' | 'remove') => `/api/v1/admin/content/${id}/${action}`;
+  const why = (e: unknown) =>
+    e instanceof ApiError && (e.status === 401 || e.status === 403) ? 'Your session expired. Sign out and sign in again.' : 'It did not work. Try again.';
+
+  // First tap arms a button ("Sure?"), the second tap runs it. No browser dialog.
+  const arm = (key: string, run: () => void) => {
+    if (armed !== key) { setArmed(key); return; }
+    setArmed(null);
+    run();
+  };
+
+  const runOne = async (id: string, path: string, done: string) => {
     setBusy(id);
-    await apiFetch(`/api/v1/admin/users/${id}/${action}`, { method: 'POST', headers: { Authorization: `Bearer ${token}` } }).catch(() => undefined);
+    setNotice(null);
+    try {
+      await apiFetch(path, { method: 'POST', ...auth });
+      setNotice({ ok: true, text: done });
+    } catch (e) {
+      setNotice({ ok: false, text: why(e) });
+    }
     setBusy(null);
+    setPickedUsers((p) => { const n = new Set(p); n.delete(id); return n; });
+    setPickedPosts((p) => { const n = new Set(p); n.delete(id); return n; });
     load();
   };
 
-  const postAction = async (id: string, action: 'approve' | 'remove') => {
-    if (!window.confirm(action === 'approve' ? 'Approve and publish this post?' : 'Remove this post?')) return;
-    setBusy(id);
-    const path = action === 'approve' ? `/api/v1/admin/content/${id}/approve` : `/api/v1/admin/content/${id}/remove`;
-    await apiFetch(path, { method: 'POST', headers: { Authorization: `Bearer ${token}` } }).catch(() => undefined);
+  // Approves every ticked row one by one (each call is checked on its own) and reports how many failed.
+  const runMany = async (ids: string[], path: (id: string) => string, label: string) => {
+    setBusy('bulk');
+    setNotice(null);
+    let ok = 0;
+    for (const id of ids) {
+      try { await apiFetch(path(id), { method: 'POST', ...auth }); ok++; } catch { /* counted below */ }
+    }
     setBusy(null);
+    setPickedUsers(new Set());
+    setPickedPosts(new Set());
+    setNotice({ ok: ok === ids.length, text: `${ok} of ${ids.length} ${label}${ok === ids.length ? '.' : '. The rest failed; try them again.'}` });
     load();
   };
 
-  if (loading) {
+  const toggle = (set: Set<string>, id: string) => { const n = new Set(set); if (n.has(id)) n.delete(id); else n.add(id); return n; };
+
+  if (loading && users.length === 0 && posts.length === 0) {
     return (
       <div className="flex items-center justify-center py-20">
         <Loader2 className="h-8 w-8 animate-spin text-[var(--primary)]" />
@@ -112,6 +151,12 @@ export default function PendingPage() {
         </div>
       )}
 
+      {notice && (
+        <div role="status" className={`rounded-xl border px-4 py-3 text-sm ${notice.ok ? 'border-green-300 bg-green-50 text-green-800 dark:bg-green-900/20 dark:text-green-300' : 'border-red-300 bg-red-50 text-red-700 dark:bg-red-900/20 dark:text-red-300'}`}>
+          {notice.text}
+        </div>
+      )}
+
       {/* Pending Users */}
       <section>
         <div className="mb-3 flex items-center gap-2">
@@ -124,6 +169,23 @@ export default function PendingPage() {
           )}
         </div>
 
+        {users.length > 0 && (
+          <div className="mb-2 flex flex-wrap items-center gap-3 text-xs text-[var(--text-secondary)]">
+            <label className="flex items-center gap-1.5">
+              <input type="checkbox" checked={pickedUsers.size === users.length} onChange={(e) => setPickedUsers(e.target.checked ? new Set(users.map((u) => u.id)) : new Set())} />
+              Select all shown
+            </label>
+            {pickedUsers.size > 0 && (
+              <button
+                onClick={() => arm('bulk-users', () => runMany([...pickedUsers], (id) => userPath(id, 'approve'), 'members approved'))}
+                disabled={busy === 'bulk'}
+                className="rounded-lg bg-green-600 px-3 py-1.5 font-semibold text-white hover:bg-green-700 disabled:opacity-50"
+              >
+                {armed === 'bulk-users' ? `Sure? Approve ${pickedUsers.size}` : `Approve selected (${pickedUsers.size})`}
+              </button>
+            )}
+          </div>
+        )}
         {users.length === 0 ? (
           <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-8 text-center text-sm text-[var(--text-muted)]">
             No pending registrations ✓
@@ -132,32 +194,38 @@ export default function PendingPage() {
           <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] divide-y divide-[var(--border)]">
             {users.map((u) => (
               <div key={u.id} className="flex items-center justify-between gap-4 px-4 py-3">
-                <div className="min-w-0">
+                <input type="checkbox" aria-label={`Select ${u.displayName}`} checked={pickedUsers.has(u.id)} onChange={() => setPickedUsers((p) => toggle(p, u.id))} />
+                <div className="min-w-0 flex-1">
                   <p className="font-medium text-[var(--text)] truncate">{u.displayName}</p>
                   <p className="text-xs text-[var(--text-muted)]">@{u.username} · {u.email}</p>
                   <p className="text-xs text-[var(--text-muted)]">{new Date(u.createdAt).toLocaleString()}</p>
                 </div>
                 <div className="flex shrink-0 gap-2">
                   <button
-                    onClick={() => userAction(u.id, 'approve')}
+                    onClick={() => arm(`${u.id}:approve`, () => runOne(u.id, userPath(u.id, 'approve'), `${u.displayName} approved.`))}
                     disabled={busy === u.id}
                     className="flex items-center gap-1 rounded-lg bg-green-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-green-700 disabled:opacity-50 transition-colors"
                   >
                     {busy === u.id ? <Loader2 className="h-3 w-3 animate-spin" /> : <CheckCircle className="h-3 w-3" />}
-                    Approve
+                    {armed === `${u.id}:approve` ? 'Sure?' : 'Approve'}
                   </button>
                   <button
-                    onClick={() => userAction(u.id, 'reject')}
+                    onClick={() => arm(`${u.id}:reject`, () => runOne(u.id, userPath(u.id, 'reject'), `${u.displayName} rejected.`))}
                     disabled={busy === u.id}
                     className="flex items-center gap-1 rounded-lg bg-red-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-red-700 disabled:opacity-50 transition-colors"
                   >
                     <XCircle className="h-3 w-3" />
-                    Reject
+                    {armed === `${u.id}:reject` ? 'Sure?' : 'Reject'}
                   </button>
                 </div>
               </div>
             ))}
           </div>
+        )}
+        {users.length < userTotal && (
+          <button onClick={() => setLimit((l) => l + 20)} className="mt-3 text-sm font-medium text-[var(--primary)] hover:underline">
+            Show more ({userTotal - users.length} more)
+          </button>
         )}
       </section>
 
@@ -173,6 +241,23 @@ export default function PendingPage() {
           )}
         </div>
 
+        {posts.length > 0 && (
+          <div className="mb-2 flex flex-wrap items-center gap-3 text-xs text-[var(--text-secondary)]">
+            <label className="flex items-center gap-1.5">
+              <input type="checkbox" checked={pickedPosts.size === posts.length} onChange={(e) => setPickedPosts(e.target.checked ? new Set(posts.map((p) => p.id)) : new Set())} />
+              Select all shown
+            </label>
+            {pickedPosts.size > 0 && (
+              <button
+                onClick={() => arm('bulk-posts', () => runMany([...pickedPosts], (id) => postPath(id, 'approve'), 'posts published'))}
+                disabled={busy === 'bulk'}
+                className="rounded-lg bg-green-600 px-3 py-1.5 font-semibold text-white hover:bg-green-700 disabled:opacity-50"
+              >
+                {armed === 'bulk-posts' ? `Sure? Publish ${pickedPosts.size}` : `Publish selected (${pickedPosts.size})`}
+              </button>
+            )}
+          </div>
+        )}
         {posts.length === 0 ? (
           <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-8 text-center text-sm text-[var(--text-muted)]">
             No pending posts ✓
@@ -181,6 +266,7 @@ export default function PendingPage() {
           <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] divide-y divide-[var(--border)]">
             {posts.map((p) => (
               <div key={p.id} className="flex items-start justify-between gap-4 px-4 py-3">
+                <input type="checkbox" aria-label={`Select ${p.title}`} className="mt-1" checked={pickedPosts.has(p.id)} onChange={() => setPickedPosts((x) => toggle(x, p.id))} />
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-2 flex-wrap">
                     <p className="font-medium text-[var(--text)] truncate">{p.title}</p>
@@ -198,25 +284,30 @@ export default function PendingPage() {
                 </div>
                 <div className="flex shrink-0 gap-2">
                   <button
-                    onClick={() => postAction(p.id, 'approve')}
+                    onClick={() => arm(`${p.id}:approve`, () => runOne(p.id, postPath(p.id, 'approve'), 'Post published.'))}
                     disabled={busy === p.id}
                     className="flex items-center gap-1 rounded-lg bg-green-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-green-700 disabled:opacity-50 transition-colors"
                   >
                     {busy === p.id ? <Loader2 className="h-3 w-3 animate-spin" /> : <CheckCircle className="h-3 w-3" />}
-                    Publish
+                    {armed === `${p.id}:approve` ? 'Sure?' : 'Publish'}
                   </button>
                   <button
-                    onClick={() => postAction(p.id, 'remove')}
+                    onClick={() => arm(`${p.id}:remove`, () => runOne(p.id, postPath(p.id, 'remove'), 'Post removed.'))}
                     disabled={busy === p.id}
                     className="flex items-center gap-1 rounded-lg bg-red-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-red-700 disabled:opacity-50 transition-colors"
                   >
                     <XCircle className="h-3 w-3" />
-                    Remove
+                    {armed === `${p.id}:remove` ? 'Sure?' : 'Remove'}
                   </button>
                 </div>
               </div>
             ))}
           </div>
+        )}
+        {posts.length < postTotal && (
+          <button onClick={() => setLimit((l) => l + 20)} className="mt-3 text-sm font-medium text-[var(--primary)] hover:underline">
+            Show more ({postTotal - posts.length} more)
+          </button>
         )}
       </section>
     </div>

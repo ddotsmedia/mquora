@@ -2,11 +2,15 @@ import { Injectable, BadRequestException, ForbiddenException, NotFoundException 
 import { randomBytes } from 'crypto';
 import slug from 'slug';
 import { sharedPrisma } from '../shared/prisma';
+import { noticeUser } from '../shared/user-notice';
 import { isAdminRole } from '../shared/roles';
 import { getSetting } from '../shared/settings';
 import { romanize } from '../lib/romanize';
 
 const INVITE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+
+// A declined join request can be sent again after this many days.
+const JOIN_RETRY_AFTER_DAYS = 7;
 
 @Injectable()
 export class CommunitiesService {
@@ -188,16 +192,54 @@ export class CommunitiesService {
 
   // Private communities: anyone can ask to join; moderators decide.
   async requestJoin(communityId: string, userId: string) {
-    const community = await this.prisma.community.findFirst({ where: { id: communityId, deletedAt: null }, select: { isPublic: true } });
+    const community = await this.prisma.community.findFirst({
+      where: { id: communityId, deletedAt: null },
+      select: { isPublic: true, name: true, slug: true, createdBy: true },
+    });
     if (!community) throw new NotFoundException('Community not found');
     if (community.isPublic) throw new BadRequestException('This community is public. Join it directly.');
     const member = await this.prisma.communityMember.findUnique({ where: { communityId_userId: { communityId, userId } }, select: { id: true } });
     if (member) return { status: 'MEMBER' };
+
+    const previous = await this.prisma.communityJoinRequest.findUnique({
+      where: { communityId_userId: { communityId, userId } },
+      select: { status: true, decidedAt: true },
+    });
+    // Already waiting: do not alert the moderators a second time.
+    if (previous?.status === 'PENDING') return { status: 'PENDING' };
+    // A declined person waits before asking again.
+    if (previous?.status === 'DECLINED' && previous.decidedAt) {
+      const waitMs = JOIN_RETRY_AFTER_DAYS * 24 * 60 * 60 * 1000 - (Date.now() - previous.decidedAt.getTime());
+      if (waitMs > 0) {
+        throw new BadRequestException(`Your earlier request was declined. You can ask again in ${Math.ceil(waitMs / (24 * 60 * 60 * 1000))} day(s).`);
+      }
+    }
+
     await this.prisma.communityJoinRequest.upsert({
       where: { communityId_userId: { communityId, userId } },
       create: { communityId, userId, status: 'PENDING' },
       update: { status: 'PENDING', decidedAt: null },
     });
+
+    // Tell the owner and the moderators that someone is waiting.
+    const [requester, mods] = await Promise.all([
+      this.prisma.user.findUnique({ where: { id: userId }, select: { username: true } }),
+      this.prisma.communityMember.findMany({ where: { communityId, role: 'MODERATOR' }, select: { userId: true, user: { select: { email: true } } } }),
+    ]);
+    const owner = await this.prisma.user.findUnique({ where: { id: community.createdBy }, select: { id: true, email: true } });
+    const people = new Map<string, string | null>();
+    if (owner) people.set(owner.id, owner.email);
+    for (const m of mods) people.set(m.userId, m.user.email);
+    people.delete(userId);
+    for (const [id, email] of people) {
+      void noticeUser({
+        userId: id,
+        email,
+        title: `New join request for ${community.name}`,
+        body: `@${requester?.username ?? 'someone'} asked to join ${community.name}. Open the community to approve or decline.`,
+        link: `/c/${community.slug}`,
+      });
+    }
     return { status: 'PENDING' };
   }
 
@@ -218,11 +260,11 @@ export class CommunitiesService {
     if (!canManage && membership?.role !== 'MODERATOR') throw new ForbiddenException('Only moderators can decide requests');
     const request = await this.prisma.communityJoinRequest.findFirst({
       where: { id: requestId, communityId, status: 'PENDING' },
-      select: { id: true, userId: true },
+      select: { id: true, userId: true, community: { select: { name: true, slug: true } }, user: { select: { email: true } } },
     });
     if (!request) throw new NotFoundException('Request not found');
 
-    return this.prisma.$transaction(async (tx) => {
+    const result = await this.prisma.$transaction(async (tx) => {
       if (approve) {
         const existing = await tx.communityMember.findUnique({ where: { communityId_userId: { communityId, userId: request.userId } }, select: { id: true } });
         if (!existing) {
@@ -236,6 +278,17 @@ export class CommunitiesService {
       });
       return { status: approve ? 'APPROVED' : 'DECLINED' };
     });
+    // Tell the requester the outcome.
+    void noticeUser({
+      userId: request.userId,
+      email: request.user.email,
+      title: approve ? `You joined ${request.community.name}` : `Join request declined`,
+      body: approve
+        ? `Your request to join ${request.community.name} was approved.`
+        : `Your request to join ${request.community.name} was declined. You can ask again after ${JOIN_RETRY_AFTER_DAYS} days.`,
+      link: `/c/${request.community.slug}`,
+    });
+    return result;
   }
 
   // Active (not revoked, not expired) invite links. Members only.
