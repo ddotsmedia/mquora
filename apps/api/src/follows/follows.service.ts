@@ -1,5 +1,6 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { sharedPrisma } from '../shared/prisma';
+import { typeEnabled } from '../shared/notif-pref';
 
 @Injectable()
 export class FollowsService {
@@ -19,7 +20,7 @@ export class FollowsService {
 
     await this.prisma.follow.create({ data: { followerId, followingId } });
     const follower = await this.prisma.user.findUnique({ where: { id: followerId }, select: { username: true, displayName: true } });
-    if (follower) {
+    if (follower && (await typeEnabled(followingId, 'FOLLOW'))) {
       await this.prisma.notification
         .create({
           data: {

@@ -40,6 +40,25 @@ export class AdminAlertsService implements OnModuleInit, OnModuleDestroy {
     await this.checkThresholds();
     await this.checkSpikes();
     await this.sendDailyDigest();
+    await this.purgeOld();
+  }
+
+  // Once a day, delete read notifications older than 90 days so the tables stay small.
+  private lastPurgeDay = '';
+  private async purgeOld() {
+    const now = new Date();
+    if (now.getUTCHours() !== DIGEST_HOUR_UTC) return;
+    const day = now.toISOString().slice(0, 10);
+    if (this.lastPurgeDay === day) return;
+    this.lastPurgeDay = day;
+    const cutoff = new Date(now.getTime() - 90 * DAY);
+    try {
+      await this.prisma.notification.deleteMany({ where: { readAt: { not: null }, createdAt: { lt: cutoff } } });
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      await (this.prisma as any).adminNotification.deleteMany({ where: { isRead: true, createdAt: { lt: cutoff } } });
+    } catch (err) {
+      console.error('[admin-alerts] purge failed', err);
+    }
   }
 
   // Creates the notification unless one with the same type and title was raised within windowMs.
