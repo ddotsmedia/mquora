@@ -11,6 +11,7 @@ import { alertAdmins } from '../shared/admin-alert';
 import { sharedPrisma } from '../shared/prisma';
 import { getSetting } from '../shared/settings';
 import { STAFF_ROLES } from '../shared/roles';
+import { issueTrustedDevice, isTrustedDevice } from '../shared/trusted-device';
 import { REREGISTER_AFTER_DAYS } from '../shared/registration';
 import { normalizeEmail, emailEquals } from '../shared/email';
 
@@ -138,19 +139,24 @@ export class AuthService {
       throw new ForbiddenException(`Account is suspended${until}`);
     }
 
-    if (user.totpEnabledAt) {
+    // A trusted device (a code was entered on it within the last 30 days) skips the 2FA code.
+    const trusted = !!user.totpEnabledAt && isTrustedDevice(user, dto.deviceToken);
+    let trustedDevice: { token: string; maxAgeMs: number } | undefined;
+    if (user.totpEnabledAt && !trusted) {
       const code = (dto.totp ?? '').trim();
       if (!code) throw new UnauthorizedException('TWO_FACTOR_REQUIRED');
       if (!(await this.consumeSecondFactor(user, code))) {
         await this.securityEvent(user, 'LOGIN_FAILED', { reason: 'two_factor' });
         throw new UnauthorizedException('INVALID_TWO_FACTOR_CODE');
       }
+      if (dto.rememberDevice) trustedDevice = issueTrustedDevice(user);
     }
-    await this.securityEvent(user, 'STAFF_LOGIN', { twoFactor: !!user.totpEnabledAt });
+    await this.securityEvent(user, 'STAFF_LOGIN', { twoFactor: !!user.totpEnabledAt, trustedDevice: trusted });
 
     const tokens = await this.generateTokens(user.id);
     return {
       ...tokens,
+      ...(trustedDevice ? { trustedDevice } : {}),
       user: { id: user.id, email: user.email, username: user.username, displayName: user.displayName, role: user.role },
     };
   }
