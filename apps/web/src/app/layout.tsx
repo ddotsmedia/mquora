@@ -110,6 +110,8 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
                   url: siteOrigin(),
                   logo: `${siteOrigin()}/icon.svg`,
                   description: "Malayalam-first question and answer community for Kerala and Gulf Malayalis.",
+                  knowsLanguage: ["ml", "en"],
+                  areaServed: ["Kerala, India", "United Arab Emirates", "Gulf countries"],
                 },
               ],
             }),

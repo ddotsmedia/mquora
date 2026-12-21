@@ -117,6 +117,11 @@ export async function generateMetadata({
         title: post.title,
         description: desc,
         type: 'article',
+        publishedTime: post.createdAt,
+        ...(post.updatedAt ? { modifiedTime: post.updatedAt } : {}),
+        ...(post.isAnonymous ? {} : { authors: [`${siteOrigin()}/profile/${post.author.username}`] }),
+        ...(post.community ? { section: post.community.name } : {}),
+        ...(post.tags?.length ? { tags: post.tags.map((t) => t.tag.name) } : {}),
         locale: post.language === 'MALAYALAM' || post.language === 'MIXED' ? 'ml_IN' : 'en_IN',
         url: `${siteOrigin()}/q/${post.seoSlug}`,
         siteName: 'askvyo',
@@ -172,20 +177,31 @@ export default async function PostPage({ params, searchParams }: { params: Promi
     upvoteCount: a.voteScore,
     dateCreated: a.createdAt,
     url: `${origin}/q/${post!.seoSlug}#answer-${a.id}`,
-    author: { '@type': 'Person', name: a.author.displayName },
+    ...(a.updatedAt || a.editedAt ? { dateModified: a.updatedAt ?? a.editedAt } : {}),
+    inLanguage: a.language === 'MALAYALAM' || a.language === 'MIXED' ? 'ml' : 'en',
+    author: { '@type': 'Person', name: a.author.displayName, url: `${origin}/profile/${a.author.username}` },
   });
+  const pageLang = post.language === 'MALAYALAM' || post.language === 'MIXED' ? 'ml' : 'en';
   const jsonLd = {
     '@context': 'https://schema.org',
     '@type': 'QAPage',
+    inLanguage: pageLang,
+    // Parts a voice assistant or answer engine can read aloud: the question and the best answer.
+    speakable: { '@type': 'SpeakableSpecification', cssSelector: ['h1', `#answer-${(accepted ?? answers[0])?.id}`] },
     mainEntity: {
       '@type': 'Question',
       name: post.title,
+      url: `${origin}/q/${post.seoSlug}`,
+      inLanguage: pageLang,
+      ...(post.tags?.length ? { keywords: post.tags.map((t) => t.tag.name).join(', ') } : {}),
       text: post.body.slice(0, 2000),
       answerCount: answers.length,
       upvoteCount: post.voteScore,
       dateCreated: post.createdAt,
       ...(post.updatedAt ? { dateModified: post.updatedAt } : {}),
-      author: { '@type': 'Person', name: post.author.displayName },
+      author: post.isAnonymous
+        ? { '@type': 'Person', name: post.author.displayName }
+        : { '@type': 'Person', name: post.author.displayName, url: `${origin}/profile/${post.author.username}` },
       ...(accepted ? { acceptedAnswer: toAnswer(accepted) } : {}),
       suggestedAnswer: answers.filter((a) => !a.isAccepted).slice(0, 10).map(toAnswer),
     },
