@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState, useCallback } from 'react';
-import { useSession } from 'next-auth/react';
+import { getSession, useSession } from 'next-auth/react';
 import { ApiError, apiFetch } from '@/lib/api';
 import { CheckCircle, XCircle, User, FileText, Loader2, ExternalLink } from 'lucide-react';
 
@@ -40,20 +40,32 @@ export default function PendingPage() {
   const { data: session, status } = useSession();
   const token = session?.user?.accessToken;
 
+  // Runs a call with the current token. If the API says the token is no longer good (401), asks the server for
+  // a fresh session once and tries again, so a page left open for a while does not show a false "expired" notice.
+  const withToken = useCallback(async <T,>(run: (tok: string) => Promise<T>): Promise<T> => {
+    let tok = token;
+    if (!tok) tok = (await getSession())?.user?.accessToken;
+    if (!tok) throw new ApiError(401, 'No session');
+    try {
+      return await run(tok);
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 401) {
+        const fresh = (await getSession())?.user?.accessToken;
+        if (fresh && fresh !== tok) return run(fresh);
+      }
+      throw e;
+    }
+  }, [token]);
+
   const load = useCallback(async () => {
     // Wait until the session has resolved, then either load or show why we cannot.
     if (status === 'loading') return;
-    if (!token) {
-      setError('Your admin session has expired. Sign out and sign in again.');
-      setLoading(false);
-      return;
-    }
     setError(null);
     try {
-      const data = await apiFetch<{ users: PendingUser[]; posts: PendingPost[]; userTotal: number; postTotal: number }>(
+      const data = await withToken((tok) => apiFetch<{ users: PendingUser[]; posts: PendingPost[]; userTotal: number; postTotal: number }>(
         `/api/v1/admin/pending?limit=${limit}`,
-        { headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(15000) },
-      );
+        { headers: { Authorization: `Bearer ${tok}` }, signal: AbortSignal.timeout(15000) },
+      ));
       setUsers(data.users ?? []);
       setPosts(data.posts ?? []);
       setUserTotal(data.userTotal ?? 0);
@@ -67,7 +79,7 @@ export default function PendingPage() {
     } finally {
       setLoading(false);
     }
-  }, [token, status, limit]);
+  }, [withToken, status, limit]);
 
   useEffect(() => { load(); }, [load]);
 
@@ -78,7 +90,6 @@ export default function PendingPage() {
     return () => clearTimeout(t);
   }, [armed]);
 
-  const auth = { headers: { Authorization: `Bearer ${token}` } };
   const userPath = (id: string, action: 'approve' | 'reject') => `/api/v1/admin/users/${id}/${action}`;
   const postPath = (id: string, action: 'approve' | 'remove') => `/api/v1/admin/content/${id}/${action}`;
   const why = (e: unknown) =>
@@ -95,7 +106,7 @@ export default function PendingPage() {
     setBusy(id);
     setNotice(null);
     try {
-      await apiFetch(path, { method: 'POST', ...auth });
+      await withToken((tok) => apiFetch(path, { method: 'POST', headers: { Authorization: `Bearer ${tok}` } }));
       setNotice({ ok: true, text: done });
     } catch (e) {
       setNotice({ ok: false, text: why(e) });
@@ -112,7 +123,7 @@ export default function PendingPage() {
     setNotice(null);
     let ok = 0;
     for (const id of ids) {
-      try { await apiFetch(path(id), { method: 'POST', ...auth }); ok++; } catch { /* counted below */ }
+      try { await withToken((tok) => apiFetch(path(id), { method: 'POST', headers: { Authorization: `Bearer ${tok}` } })); ok++; } catch { /* counted below */ }
     }
     setBusy(null);
     setPickedUsers(new Set());
