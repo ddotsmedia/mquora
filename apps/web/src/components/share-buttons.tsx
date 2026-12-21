@@ -8,6 +8,8 @@ export function ShareButtons({ title, path }: { title: string; path: string }) {
   const [copied, setCopied] = useState(false);
   const url = () => (typeof window === 'undefined' ? path : `${window.location.origin}${path}`);
   const enc = encodeURIComponent;
+  // A short Malayalam invitation above the question, so a forwarded message explains itself.
+  const caption = `❓ ${title}\n\nഈ ചോദ്യത്തിന് ഉത്തരം അറിയാമോ? askvyo-യിൽ പങ്കുവെക്കൂ 👇`;
   const open = (href: string) => window.open(href, '_blank', 'noopener,noreferrer');
 
   const native = async () => {
@@ -25,10 +27,10 @@ export function ShareButtons({ title, path }: { title: string; path: string }) {
 
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <button className={`${btn} !border-[#25D366]/40 !text-[#128C4B] hover:!bg-[#25D366]/10`} onClick={() => open(`https://wa.me/?text=${enc(`${title}\n${url()}`)}`)}>
+      <button className={`${btn} !border-[#25D366]/40 !text-[#128C4B] hover:!bg-[#25D366]/10`} onClick={() => open(`https://wa.me/?text=${enc(`${caption}\n${url()}`)}`)}>
         WhatsApp
       </button>
-      <button className={btn} onClick={() => open(`https://t.me/share/url?url=${enc(url())}&text=${enc(title)}`)}>Telegram</button>
+      <button className={btn} onClick={() => open(`https://t.me/share/url?url=${enc(url())}&text=${enc(caption)}`)}>Telegram</button>
       <button className={btn} onClick={() => open(`https://www.facebook.com/sharer/sharer.php?u=${enc(url())}`)}>Facebook</button>
       <button className={btn} onClick={() => open(`https://twitter.com/intent/tweet?url=${enc(url())}&text=${enc(title)}`)}>X</button>
       <button className={btn} onClick={native}>{copied ? 'Copied ✓' : 'Copy link'}</button>
