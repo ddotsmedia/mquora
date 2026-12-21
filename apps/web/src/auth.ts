@@ -15,7 +15,7 @@ type User = {
 };
 
 const API = process.env.API_INTERNAL_URL || 'http://localhost:3041';
-const ACCESS_TTL_MS = 14 * 60 * 1000; // API access tokens live 15m; renew a minute early
+const ACCESS_TTL_MS = 10 * 60 * 1000; // API access tokens live 15m; renew at 10m so the page's 2-minute session poll swaps it in well before it expires
 
 // Gets a fresh API access token. Returns null if the refresh token is no longer valid.
 async function refreshAccessToken(refreshToken: string): Promise<{ accessToken: string; refreshToken: string } | null> {

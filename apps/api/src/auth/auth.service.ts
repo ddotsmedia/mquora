@@ -20,7 +20,9 @@ const hashToken = (raw: string) => createHash('sha256').update(raw).digest('hex'
 
 const ACCESS_TTL = '15m';
 const REFRESH_TTL_MS = 7 * 24 * 60 * 60 * 1000;
-const ROTATION_GRACE_MS = 30 * 1000;
+// An old refresh token still works for a few minutes after it is swapped. Server-rendered pages cannot save
+// the new cookie, so the browser's own session poll (every 2 minutes) must still be able to use the old one.
+const ROTATION_GRACE_MS = 5 * 60 * 1000;
 const RESET_TTL_MS = 30 * 60 * 1000;
 const LOCK_WINDOW_MS = 15 * 60 * 1000;
 const LOCK_AFTER_FAILURES = 8;
