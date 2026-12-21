@@ -23,6 +23,7 @@ async function login(formData: FormData) {
       email: String(formData.get('email') ?? ''),
       password: String(formData.get('password') ?? ''),
       totp: String(formData.get('totp') ?? ''),
+      remember: formData.get('remember') ? 'true' : '',
       redirectTo: `/post-login${q}`,
     });
   } catch (e) {
@@ -69,6 +70,10 @@ export default async function LoginPage({
         <input type="email" name="email" placeholder="Email" autoComplete="username" className={authInput} required />
         <input type="password" name="password" placeholder="Password" autoComplete="current-password" className={authInput} required />
         <input type="text" name="totp" inputMode="numeric" autoComplete="one-time-code" placeholder="Authenticator code (only if 2FA is on)" className={authInput} />
+        <label className="flex items-center gap-2 text-sm text-[var(--text-muted)]">
+          <input type="checkbox" name="remember" defaultChecked className="h-4 w-4" />
+          Trust this device for 30 days (skip the code next time)
+        </label>
         <button type="submit" className={authButton}>Log in</button>
       </form>
       <p className="mt-4 text-center text-sm"><Link href="/forgot-password" className="text-[var(--primary)] hover:underline">Forgot password?</Link></p>

@@ -1,6 +1,7 @@
 import NextAuth from 'next-auth';
 import Credentials from 'next-auth/providers/credentials';
 import Google from 'next-auth/providers/google';
+import { cookies } from 'next/headers';
 import './types/auth';
 
 type User = {
@@ -46,6 +47,10 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
       async authorize(credentials, request) {
         if (!credentials.email || !credentials.password) return null;
         const totp = typeof credentials.totp === 'string' ? credentials.totp.trim() : '';
+        const remember = credentials.remember === 'on' || credentials.remember === 'true';
+        // The trusted-device cookie lets this browser skip the 2FA code (set after a correct code, 30 days).
+        let deviceToken = '';
+        try { deviceToken = (await cookies()).get('askvyo_td')?.value ?? ''; } catch { /* no request context */ }
 
         let res: Response;
         try {
@@ -57,7 +62,13 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
               'X-Client-IP': clientIp(request.headers),
             },
             // API rejects unknown fields (csrfToken etc.), so send only these two
-            body: JSON.stringify({ email: credentials.email, password: credentials.password, ...(totp ? { totp } : {}) }),
+            body: JSON.stringify({
+              email: credentials.email,
+              password: credentials.password,
+              ...(totp ? { totp } : {}),
+              ...(deviceToken ? { deviceToken } : {}),
+              ...(remember && totp ? { rememberDevice: true } : {}),
+            }),
             cache: 'no-store',
           });
         } catch (err) {
@@ -79,6 +90,17 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
           return null;
         }
         const data = await res.json();
+        if (data.trustedDevice?.token) {
+          try {
+            (await cookies()).set('askvyo_td', data.trustedDevice.token, {
+              httpOnly: true,
+              secure: process.env.NODE_ENV === 'production',
+              sameSite: 'lax',
+              path: '/',
+              maxAge: Math.floor((data.trustedDevice.maxAgeMs ?? 0) / 1000),
+            });
+          } catch { /* the device is simply not remembered */ }
+        }
         const user: User = {
           id: data.user.id,
           email: data.user.email,
