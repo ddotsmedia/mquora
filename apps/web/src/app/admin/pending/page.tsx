@@ -84,7 +84,7 @@ export default function PendingPage() {
   const why = (e: unknown) =>
     e instanceof ApiError && (e.status === 401 || e.status === 403) ? 'Your session expired. Sign out and sign in again.' : 'It did not work. Try again.';
 
-  // First tap arms a button ("Sure?"), the second tap runs it. No browser dialog.
+  // Reject and Remove ask for a second tap ("Sure?"). Approve and Publish run on the first tap.
   const arm = (key: string, run: () => void) => {
     if (armed !== key) { setArmed(key); return; }
     setArmed(null);
@@ -177,11 +177,11 @@ export default function PendingPage() {
             </label>
             {pickedUsers.size > 0 && (
               <button
-                onClick={() => arm('bulk-users', () => runMany([...pickedUsers], (id) => userPath(id, 'approve'), 'members approved'))}
+                onClick={() => runMany([...pickedUsers], (id) => userPath(id, 'approve'), 'members approved')}
                 disabled={busy === 'bulk'}
                 className="rounded-lg bg-green-600 px-3 py-1.5 font-semibold text-white hover:bg-green-700 disabled:opacity-50"
               >
-                {armed === 'bulk-users' ? `Sure? Approve ${pickedUsers.size}` : `Approve selected (${pickedUsers.size})`}
+                {`Approve selected (${pickedUsers.size})`}
               </button>
             )}
           </div>
@@ -202,12 +202,12 @@ export default function PendingPage() {
                 </div>
                 <div className="flex shrink-0 gap-2">
                   <button
-                    onClick={() => arm(`${u.id}:approve`, () => runOne(u.id, userPath(u.id, 'approve'), `${u.displayName} approved.`))}
+                    onClick={() => runOne(u.id, userPath(u.id, 'approve'), `${u.displayName} approved.`)}
                     disabled={busy === u.id}
                     className="flex items-center gap-1 rounded-lg bg-green-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-green-700 disabled:opacity-50 transition-colors"
                   >
                     {busy === u.id ? <Loader2 className="h-3 w-3 animate-spin" /> : <CheckCircle className="h-3 w-3" />}
-                    {armed === `${u.id}:approve` ? 'Sure?' : 'Approve'}
+                    Approve
                   </button>
                   <button
                     onClick={() => arm(`${u.id}:reject`, () => runOne(u.id, userPath(u.id, 'reject'), `${u.displayName} rejected.`))}
@@ -249,11 +249,11 @@ export default function PendingPage() {
             </label>
             {pickedPosts.size > 0 && (
               <button
-                onClick={() => arm('bulk-posts', () => runMany([...pickedPosts], (id) => postPath(id, 'approve'), 'posts published'))}
+                onClick={() => runMany([...pickedPosts], (id) => postPath(id, 'approve'), 'posts published')}
                 disabled={busy === 'bulk'}
                 className="rounded-lg bg-green-600 px-3 py-1.5 font-semibold text-white hover:bg-green-700 disabled:opacity-50"
               >
-                {armed === 'bulk-posts' ? `Sure? Publish ${pickedPosts.size}` : `Publish selected (${pickedPosts.size})`}
+                {`Publish selected (${pickedPosts.size})`}
               </button>
             )}
           </div>
@@ -284,12 +284,12 @@ export default function PendingPage() {
                 </div>
                 <div className="flex shrink-0 gap-2">
                   <button
-                    onClick={() => arm(`${p.id}:approve`, () => runOne(p.id, postPath(p.id, 'approve'), 'Post published.'))}
+                    onClick={() => runOne(p.id, postPath(p.id, 'approve'), 'Post published.')}
                     disabled={busy === p.id}
                     className="flex items-center gap-1 rounded-lg bg-green-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-green-700 disabled:opacity-50 transition-colors"
                   >
                     {busy === p.id ? <Loader2 className="h-3 w-3 animate-spin" /> : <CheckCircle className="h-3 w-3" />}
-                    {armed === `${p.id}:approve` ? 'Sure?' : 'Publish'}
+                    Publish
                   </button>
                   <button
                     onClick={() => arm(`${p.id}:remove`, () => runOne(p.id, postPath(p.id, 'remove'), 'Post removed.'))}
