@@ -28,6 +28,7 @@ import { CollapsedAnswer } from '@/components/collapsed-answer';
 import { AnswerQuoteCard } from '@/components/answer-quote-card';
 import { ReputationBadge } from '@/components/reputation-badge';
 import { AskToAnswer } from '@/components/ask-to-answer';
+import { AskFriendWhatsApp } from '@/components/ask-friend-whatsapp';
 import { formatDistanceToNow } from 'date-fns';
 import { siteOrigin } from '@/lib/site';
 import { LockQuestionButton } from '@/components/lock-question-button';
@@ -300,6 +301,7 @@ export default async function PostPage({ params, searchParams }: { params: Promi
 
         <div className="mt-4 flex items-center gap-2">
           <AskToAnswer postId={post.id} />
+          <AskFriendWhatsApp title={post.title} path={`/q/${post.seoSlug}`} highlight={answers.length === 0} />
         </div>
 
         <Comments postId={post.id} initialCount={post.commentCount} />

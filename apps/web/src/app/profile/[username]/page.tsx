@@ -1,3 +1,4 @@
+import { ProfileShare } from '@/components/profile-share';
 import { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
@@ -159,6 +160,7 @@ export default async function ProfilePage({ params, searchParams }: { params: Pr
             {user.credential && <p className="mt-1 text-sm text-[var(--text-secondary)]">{user.credential}</p>}
           </div>
           <div className="flex flex-wrap gap-2">
+            <ProfileShare name={user.displayName} path={`/profile/${user.username}`} />
             {isSelf ? (
               <Link href="/settings" className="rounded-full border border-[var(--border)] px-4 py-1.5 text-sm hover:bg-[var(--surface-2)]">
                 Edit profile
