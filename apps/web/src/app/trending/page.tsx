@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { breadcrumbLd, collectionLd, jsonLdString } from '@/lib/jsonld';
 import { serverApiFetch } from '@/lib/api';
 import { PostCard } from '@/components/post-card';
 
@@ -19,6 +20,9 @@ export default async function TrendingPage() {
     serverApiFetch<{ data: Tag[] }>('/api/v1/trending/tags?limit=12').then((r) => r.data).catch(() => [] as Tag[]),
   ]);
   return (
+    <>
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLdString(collectionLd({ name: 'Trending Malayalam questions', description: String(metadata.description), path: '/trending' })) }} />
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLdString(breadcrumbLd([{ name: 'Home', path: '/' }, { name: 'Trending Malayalam questions', path: '/trending' }])) }} />
     <div className="mx-auto max-w-3xl px-4 py-8">
       <h1 className="font-malayalam text-3xl font-bold text-[var(--text)]">ഈ ആഴ്ചയിലെ ട്രെൻഡിംഗ്</h1>
       <p className="mt-2 text-[var(--text-secondary)]">Trending this week: most upvoted and answered in the last 7 days.</p>
@@ -40,5 +44,6 @@ export default async function TrendingPage() {
         More: <Link href="/unanswered" className="text-[var(--primary)] hover:underline">unanswered questions</Link> · <Link href="/communities" className="text-[var(--primary)] hover:underline">communities</Link>
       </p>
     </div>
+    </>
   );
 }

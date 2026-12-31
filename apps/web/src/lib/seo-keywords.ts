@@ -53,6 +53,48 @@ const TOPICS: { test: RegExp; keywords: string[] }[] = [
     ],
   },
   {
+    test: /nurs|nursing|recruit|agency|നഴ്സ്/i,
+    keywords: [
+      'nursing jobs abroad kerala', 'nurse jobs in gulf', 'dha prometric malayalam', 'haad moh nurse license', 'overseas nursing recruitment kerala',
+      'നഴ്സിംഗ് ജോലി വിദേശത്ത്', 'ഗൾഫ് നഴ്സ് ജോലി', 'recruitment agency fraud kerala',
+    ],
+  },
+  {
+    test: /gratuity|labou?r|contract|salary|end of service|ഗ്രാറ്റുവിറ്റി|ശമ്പളം/i,
+    keywords: [
+      'uae gratuity calculator', 'end of service benefits uae', 'uae labour law malayalam', 'uae notice period resignation', 'uae employment contract',
+      'ഗ്രാറ്റുവിറ്റി കണക്കാക്കുന്നത് എങ്ങനെ', 'യുഎഇ തൊഴിൽ നിയമം', 'ശമ്പളം വൈകിയാൽ പരാതി',
+    ],
+  },
+  {
+    test: /banking|nre|nro|remit|transfer|money|ബാങ്ക്|പണം/i,
+    keywords: [
+      'nre vs nro account', 'nre account benefits', 'send money to kerala from uae', 'cheapest way to send money to india', 'nri fixed deposit kerala',
+      'nri bank account malayalam', 'പണം നാട്ടിലേക്ക് അയക്കാൻ', 'എൻആർഇ അക്കൗണ്ട്',
+    ],
+  },
+  {
+    test: /driving|licen[cs]e|ലൈസൻസ്/i,
+    keywords: [
+      'uae driving licence for indians', 'convert indian licence to uae', 'uae driving test tips', 'dubai driving school malayalam',
+      'യുഎഇ ഡ്രൈവിംഗ് ലൈസൻസ്', 'ഇന്ത്യൻ ലൈസൻസ് യുഎഇയിൽ',
+    ],
+  },
+  {
+    test: /land|property|mutation|registration|tax|ഭൂമി|വസ്തു|പോക്കുവരവ്/i,
+    keywords: [
+      'kerala land tax online', 'kerala land mutation', 'pokkuvaravu online', 'kerala property registration', 'kerala land records online',
+      'ഭൂമി രജിസ്ട്രേഷൻ', 'പോക്കുവരവ്', 'വസ്തു രേഖകൾ',
+    ],
+  },
+  {
+    test: /insur|ഇൻഷുറൻസ്/i,
+    keywords: [
+      'health insurance for parents kerala', 'best health insurance kerala', 'health insurance waiting period', 'claim rejected health insurance',
+      'ഹെൽത്ത് ഇൻഷുറൻസ്', 'ഇൻഷുറൻസ് ക്ലെയിം',
+    ],
+  },
+  {
     test: /farm|agri|കൃഷി/i,
     keywords: ['kerala farming', 'കൃഷി രീതികൾ', 'ജൈവകൃഷി', 'തെങ്ങ് കൃഷി'],
   },

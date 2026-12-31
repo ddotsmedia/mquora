@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { DOUBT_PAGES } from '@/lib/doubt-pages';
 
 const LINKS = [
   ['About', '/about'],
@@ -9,6 +10,7 @@ const LINKS = [
   ['Unanswered', '/unanswered'],
   ['New here?', '/new'],
   ['Search', '/search'],
+  ['Doubts', '/doubts'],
   ['Topics', '/tags'],
   ['Communities', '/communities'],
   ['Leaderboard', '/leaderboard'],
@@ -30,6 +32,15 @@ export function SiteFooter({ className }: { className?: string }) {
           ))}
         </nav>
       </div>
+      {/* Crawlable links to every doubt hub: strong internal linking for the topic pages. */}
+      <nav aria-label="Popular topics" className="mx-auto max-w-6xl px-4 pb-4">
+        <p className="mb-2 text-xs font-medium uppercase tracking-wide text-[var(--text-muted)]">Popular topics</p>
+        <ul className="flex flex-wrap gap-x-4 gap-y-1 text-xs">
+          {DOUBT_PAGES.map((d) => (
+            <li key={d.slug}><Link href={`/doubts/${d.slug}`} className="text-[var(--text-secondary)] hover:text-[var(--primary)]">{d.english}</Link></li>
+          ))}
+        </ul>
+      </nav>
       <p className="pb-4 text-center text-xs text-[var(--text-muted)]">© {new Date().getFullYear()} askvyo</p>
       <div>
         <div className="h-[3px] bg-gradient-to-r from-red-500 via-yellow-400 via-green-500 via-blue-500 via-indigo-500 to-pink-500" />
