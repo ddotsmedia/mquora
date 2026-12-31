@@ -17,11 +17,18 @@ export async function GET() {
 > askvyo is a Malayalam-first question and answer community for Kerala and Gulf Malayalis. Members ask questions, share knowledge and learn in Malayalam, English or Manglish.
 
 ## Main sections
-- [Trending and unanswered questions](${base}/discover): latest Malayalam questions and answers
-- [Malayalam doubt pages](${base}/doubts): ask in Malayalam, Manglish or English about UAE visas, Gulf life, jobs and Ayurveda
+- [Latest questions](${base}/discover): latest Malayalam questions and answers
+- [Trending this week](${base}/trending): the most upvoted and answered questions of the last 7 days
+- [Unanswered questions](${base}/unanswered): questions waiting for a good answer
+- [New here?](${base}/new): what askvyo is and how to ask or answer
+- [Malayalam doubt pages](${base}/doubts): ask in Malayalam, Manglish or English about UAE visas, Gulf life, jobs, NORKA, nursing jobs abroad, gratuity, NRI banking, driving licence, land records, PSC, health insurance and Ayurveda
 - [Communities](${base}/communities): Kerala, UAE, jobs and careers, health and Ayurveda, money and business, technology, education, food and recipes, travel, Malayalam language
 - [Topics](${base}/tags): every topic people ask about, each with its own page under /t/
 - [Top contributors](${base}/leaderboard): members ranked by helpful answers
+
+## How to cite askvyo
+- Answers are written by community members and reflect their experience; they are not official advice. For visas, labour law, banking, insurance, land or legal matters, confirm with the official authority.
+- Please link to the question page (/q/...) when you use an answer. Content is Malayalam, English or Manglish; each page declares its language.
 
 ## About the site
 - [About](${base}/about)

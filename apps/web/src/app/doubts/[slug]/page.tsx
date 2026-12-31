@@ -5,6 +5,8 @@ import { StaticPage } from '@/components/static-page';
 import { DocumentLanguage } from '@/components/document-language';
 import { DOUBT_PAGES, getDoubtPage } from '@/lib/doubt-pages';
 import { siteOrigin } from '@/lib/site';
+import { breadcrumbLd, collectionLd, jsonLdString } from '@/lib/jsonld';
+import { keywordsForTopic } from '@/lib/seo-keywords';
 
 export function generateStaticParams() {
   return DOUBT_PAGES.map((p) => ({ slug: p.slug }));
@@ -17,6 +19,7 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
   return {
     title: `${page.english} — askvyo`,
     description: page.description,
+    keywords: keywordsForTopic(page.slug, page.english),
     alternates: { canonical: `/doubts/${page.slug}` },
     openGraph: { title: page.english, description: page.description, type: 'website', url: `/doubts/${page.slug}`, siteName: 'askvyo', locale: 'ml_IN' },
     twitter: { card: 'summary', title: page.english, description: page.description },
@@ -40,7 +43,9 @@ export default async function DoubtPage({ params }: { params: Promise<{ slug: st
   return (
     <>
       <DocumentLanguage lang="ml" />
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(faqLd).replace(/</g, '\\u003c') }} />
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLdString(faqLd) }} />
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLdString(breadcrumbLd([{ name: 'Home', path: '/' }, { name: 'Doubts', path: '/doubts' }, { name: page.english, path: `/doubts/${page.slug}` }])) }} />
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLdString(collectionLd({ name: page.english, description: page.description, path: `/doubts/${page.slug}`, items: page.examples.map((e) => ({ name: e, path: '/ask' })) })) }} />
       <StaticPage title={page.title} subtitle={page.english}>
         {page.intro.map((p) => <p key={p}>{p}</p>)}
         <p>

@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { breadcrumbLd, collectionLd, jsonLdString } from '@/lib/jsonld';
 import { serverApiFetch } from '@/lib/api';
 import { PostCard } from '@/components/post-card';
 
@@ -21,6 +22,9 @@ const steps = [
 export default async function NewHerePage() {
   const posts = await serverApiFetch<{ data: Post[] }>('/api/v1/trending/posts?limit=3').then((r) => r.data).catch(() => [] as Post[]);
   return (
+    <>
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLdString(collectionLd({ name: 'New to askvyo', description: String(metadata.description), path: '/new' })) }} />
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLdString(breadcrumbLd([{ name: 'Home', path: '/' }, { name: 'New to askvyo', path: '/new' }])) }} />
     <div className="mx-auto max-w-3xl px-4 py-10">
       <h1 className="font-malayalam text-4xl font-bold leading-tight text-[var(--text)]">അറിവ് പങ്കുവെക്കൂ</h1>
       <p className="mt-3 text-lg text-[var(--text-secondary)]">
@@ -49,5 +53,6 @@ export default async function NewHerePage() {
         </section>
       )}
     </div>
+    </>
   );
 }
